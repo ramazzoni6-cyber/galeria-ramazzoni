@@ -96,3 +96,9 @@ Uma instância do BFF; sem recuperação de senha/MFA (apoio manual pela platafo
 - [ ] `npm run preflight` sem FALHA; `docs/HOMOLOGACAO.md` revisado
 - [ ] Plano de rollback lido pelo responsável; responsável de plantão definido
 - [ ] **Autorização expressa para publicar** — nome, data: __________
+
+## 12. Hospedagem sem domínio próprio (Cloudflare Pages + servidor no Render/Railway)
+- **Painel:** build `npm run build:admin`; publicar `apps/admin/dist` no Cloudflare Pages (upload direto da pasta). O arquivo `_worker.js` (de `apps/admin/public`) repassa `/api/*` ao servidor, então o navegador vê uma origem só e o cookie `__Host-` funciona.
+- **Pages → Settings → Variables:** `BFF_URL=https://<servico>.onrender.com` (sem barra final).
+- **Servidor (Render/Railway):** Node, raiz do repositório, `npm install`, start `node services/admin-api/src/server.js`, **uma instância**. Variáveis: `ADMIN_ENV=production`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `ADMIN_ORIGIN=https://<painel>.pages.dev`, `ADMIN_TRUST_PROXY=true`, `ADMIN_API_HOST=0.0.0.0`.
+- **Limite conhecido:** o IP por visitante vem do cabeçalho repassado pelo Pages; quem acessar o servidor direto pode forjá-lo e escapar do limite por IP (o limite por conta continua valendo).

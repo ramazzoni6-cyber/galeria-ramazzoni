@@ -1,0 +1,30 @@
+// Cloudflare Pages (modo "advanced"): serve o painel estático e repassa /api/* ao servidor (BFF).
+// Faz o navegador enxergar UMA origem só, o que permite o cookie de sessão __Host- / SameSite=Strict
+// sem domínio próprio. Configure em Pages → Settings → Variables: BFF_URL = https://<servidor> (sem barra final).
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+
+    if (!env.BFF_URL || !/^https:\/\/[^/]+$/.test(env.BFF_URL)) {
+      return new Response(JSON.stringify({ error: 'bff_not_configured' }), {
+        status: 503,
+        headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      });
+    }
+
+    const headers = new Headers(request.headers);
+    // O IP real do visitante vem do Cloudflare; sobrescreve qualquer X-Forwarded-For enviado pelo cliente.
+    headers.set('x-forwarded-for', request.headers.get('cf-connecting-ip') ?? '');
+    headers.delete('cf-connecting-ip');
+    headers.delete('host');
+
+    const upstream = new Request(env.BFF_URL + url.pathname + url.search, {
+      method: request.method,
+      headers,
+      body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+      redirect: 'manual',
+    });
+    return fetch(upstream);
+  },
+};
