@@ -45,3 +45,25 @@ input[type="file"] { padding: .5rem; min-height: 44px; }
 [hidden] { display: none !important; }
 .items li { flex-wrap: wrap; gap: .5rem; }
 .items li > span { min-width: 0; overflow-wrap: anywhere; flex: 1 1 14rem; }
+
+/* Painel com menu lateral (um item por seção). No celular o menu fica atrás do botão "Menu". */
+body:has(.panel.shell) { place-items: start center; }
+.panel.wide.shell { width: min(72rem, 100%); display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.sidebar { position: sticky; top: 1rem; border-right: 1px solid var(--line); padding-right: 1.25rem; max-height: calc(100vh - 2rem); overflow-y: auto; }
+.menu { display: flex; flex-direction: column; }
+.menu-group { margin: 1rem 0 .25rem; font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: #5a554c; }
+.shell .menu-item { margin: 0; text-align: left; background: transparent; color: var(--ink); border: 0; border-left: 3px solid transparent; padding: .5rem .75rem; }
+.shell .menu-item:hover { background: var(--paper); }
+.shell .menu-item[aria-current="page"] { background: var(--paper); border-left-color: var(--gold); font-weight: 600; }
+.shell .menu-toggle { display: none; margin: 0; }
+.content { min-width: 0; }
+@media (max-width: 52rem) {
+  body:has(.panel.shell) { padding: 0; }
+  .panel.wide.shell { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem; border: 0; min-height: 100vh; align-content: start; }
+  .sidebar { position: static; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 .75rem; max-height: none; overflow: visible; }
+  .sidebar-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .sidebar-top .brand { margin: 0; }
+  .shell .menu-toggle { display: inline-block; }
+  .menu { display: none; }
+  .menu.open { display: flex; }
+}

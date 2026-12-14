@@ -25,44 +25,63 @@ function field(id, label, attrs = {}, tag = 'input') {
 }
 
 export function showCatalog({ role, onLogout, onSessionLost }) {
-  app.classList.add('wide');
+  app.classList.add('wide', 'shell');
   const isAdmin = role === 'admin';
 
   const guard = (res) => {
     if (res.status === 401 || res.status === 403 && res.data?.error === 'forbidden') { onSessionLost(); return true; }
     return false;
   };
-  const nav = () => {
-    const items = [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Envio', shipping], ['Usuários', users], ['Auditoria', audit]] : [])];
-    return el('nav', { class: 'row', 'aria-label': 'Seções' }, ...items.map(([label, fn]) => {
-      const b = el('button', { type: 'button', class: 'secondary', text: label });
-      b.addEventListener('click', fn);
-      return b;
-    }));
+  // Menu do painel: um item por seção. Só o que o perfil pode usar aparece (o servidor confere de novo).
+  let current = 'Produtos';
+  const groups = () => [
+    ['Catálogo', [['Produtos', list], ['Estações', stations]]],
+    ...(isAdmin ? [
+      ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Envio', shipping]]],
+      ['Sistema', [['Usuários', users], ['Auditoria', audit]]],
+    ] : []),
+  ];
+  const button = (text, onClick, props = {}) => {
+    const b = el('button', { type: 'button', text, ...props });
+    b.addEventListener('click', onClick);
+    return b;
   };
-  const header = (title, ...extra) => el('div', { class: 'bar' },
-    el('h2', { text: title }),
-    el('span', { class: 'muted', text: isAdmin ? 'Administrador' : 'Editor' }),
-    ...extra,
-    (() => { const b = el('button', { type: 'button', class: 'secondary', text: 'Sair' }); b.addEventListener('click', onLogout); return b; })());
-  const frame = (...nodes) => app.replaceChildren(el('h1', { class: 'brand', text: 'RAMAZZONI ' }, el('span', { text: 'Administração' })), ...nodes);
+  const sidebar = () => {
+    const menu = el('nav', { id: 'admin-menu', class: 'menu', 'aria-label': 'Seções do painel' },
+      ...groups().flatMap(([title, items]) => [el('p', { class: 'menu-group', text: title }),
+        ...items.map(([label, fn]) => button(label, fn, { class: 'menu-item', ...(label === current ? { 'aria-current': 'page' } : {}) }))]),
+      el('p', { class: 'menu-group', text: isAdmin ? 'Administrador' : 'Editor' }),
+      button('Sair', onLogout, { class: 'menu-item' }));
+    // Só no celular: o menu abre e fecha.
+    const toggle = button('Menu', () => {
+      const open = menu.classList.toggle('open');
+      toggle.setAttribute('aria-expanded', String(open));
+    }, { class: 'menu-toggle secondary', 'aria-controls': 'admin-menu', 'aria-expanded': 'false' });
+    return el('aside', { class: 'sidebar' },
+      el('div', { class: 'sidebar-top' }, el('h1', { class: 'brand', text: 'RAMAZZONI ' }, el('span', { text: 'Administração' })), toggle),
+      menu);
+  };
+  const header = (title, ...extra) => el('div', { class: 'bar' }, el('h2', { text: title }), ...extra);
+  const frame = (...nodes) => app.replaceChildren(sidebar(), el('div', { class: 'content' }, ...nodes));
 
-  const section = (title, view, reload) => {
+  const section = (title, view, reload, item = title) => {
+    current = item;
     const error = el('p', { class: 'error', role: 'alert' });
-    frame(header(title), nav(), error, ...view({ error, guard, isAdmin, reload }));
+    frame(header(title), error, ...view({ error, guard, isAdmin, reload }));
   };
   function orders() { section('Pedidos', ordersView, orders); }
   function shipping() { section('Envio', shippingView, shipping); }
   function customers() { section('Clientes', customersView, customers); }
   function reports() { section('Relatórios', reportsView, reports); }
-  function stations() { section('Estações da galeria', stationsView, stations); }
+  function stations() { section('Estações da galeria', stationsView, stations, 'Estações'); }
   function users() { section('Usuários', usersView, users); }
   function audit() { section('Auditoria', auditView, audit); }
 
   async function list() {
     const error = el('p', { class: 'error', role: 'alert' });
     const ul = el('ul', { class: 'items' });
-    frame(header('Produtos'), nav(), error, ul, createForm(error));
+    current = 'Produtos';
+    frame(header('Produtos'), error, ul, createForm(error));
     const res = await api('GET', '/api/admin/products');
     if (guard(res)) return;
     if (!res.ok) { error.textContent = messageFor(res); return; }
@@ -97,6 +116,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   }
 
   async function detail(id) {
+    current = 'Produtos';
     const error = el('p', { class: 'error', role: 'alert' });
     const res = await api('GET', `/api/admin/products/${encodeURIComponent(id)}`).catch(() => null);
     if (!res) { frame(el('p', { class: 'error', text: MESSAGES.upstream_unavailable })); return; }
@@ -107,7 +127,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     back.addEventListener('click', list);
     const reload = () => detail(id);
 
-    const nodes = [header(`${product.slug} · ${STATUS[product.status] ?? product.status}`, back), nav(), error];
+    const nodes = [header(`${product.slug} · ${STATUS[product.status] ?? product.status}`, back), error];
     nodes.push(publicationSection({ productId: id, product, revision, isAdmin, guard, error, reload }));
     nodes.push(revision && revision.state === 'draft' ? revisionForm(id, revision, error) : newRevisionBox(id, revision, error, reload));
     nodes.push(el('h3', { text: 'Variantes' }));
