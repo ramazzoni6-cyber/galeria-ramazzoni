@@ -117,3 +117,12 @@ Com essas variáveis a loja também passa a ler o catálogo publicado no Supabas
 ## 14. Ativar "Esqueci minha senha" no painel (🔒 feito por uma pessoa)
 1. Supabase → Authentication → URL Configuration → *Redirect URLs*: adicionar `https://ramazzoni-admin.pages.dev/`.
 2. Configurar SMTP próprio (§13, passo 1): sem ele o e-mail só chega para membros da organização no Supabase.
+
+## 15. Ativar o envio (🔒 feito por uma pessoa)
+1. No painel → **Envio**: CEP de origem e métodos (PAC `03298`, SEDEX `03220`; conferir os códigos no contrato). Em cada produto, peso e medidas da peça embalada. Valor fixo e retirada já funcionam só com isso.
+2. **Correios:** o contrato precisa das APIs de Preço e Prazo liberadas. No portal Correios Web Services, gerar o *código de acesso* (Gestão de acesso a APIs).
+3. No **Render** → serviço do BFF → Environment: `CORREIOS_USER` (usuário do Meu Correios), `CORREIOS_ACCESS_CODE`, `CORREIOS_POSTCARD` (cartão de postagem). Digitar direto no Render; nunca no git nem em conversa.
+4. **Frete na loja:** no Render, `STORE_ORIGIN` = endereços da loja separados por vírgula; no build da loja, `VITE_SHIPPING_API_URL=https://galeria-ramazzoni.onrender.com` e publicar de novo.
+5. Conferir um frete no painel contra o valor do site dos Correios antes de oferecer aos clientes. Se os Correios não aparecerem, olhar `correios_quote_failed` nos logs do Render.
+
+Limites: a cotação na loja só reconhece produtos publicados com medidas; várias peças viram uma caixa (maior comprimento e largura, alturas somadas); no plano gratuito do Render a primeira cotação após inatividade demora.

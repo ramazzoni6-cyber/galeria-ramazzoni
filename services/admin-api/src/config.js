@@ -68,7 +68,19 @@ export function loadConfig(env = process.env) {
     throw new Error('Com ADMIN_ORIGIN https, o cookie de sessão deve ser Secure.');
   }
 
+  // Loja que pode cotar frete (CORS). Várias origens separadas por vírgula.
+  const storeOrigins = String(env.STORE_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
+  // Correios: só liga com as três credenciais.
+  const correios = env.CORREIOS_USER && env.CORREIOS_ACCESS_CODE && env.CORREIOS_POSTCARD
+    ? Object.freeze({
+      url: new URL(env.CORREIOS_API_URL || 'https://api.correios.com.br').origin,
+      user: env.CORREIOS_USER, accessCode: env.CORREIOS_ACCESS_CODE, postCard: env.CORREIOS_POSTCARD,
+    })
+    : null;
+
   return Object.freeze({
+    storeOrigins: Object.freeze(storeOrigins),
+    correios,
     host: env.ADMIN_API_HOST || '127.0.0.1',
     port: integer(env, 'ADMIN_API_PORT', 3001, { min: 1, max: 65535 }),
     supabaseUrl: supabaseUrl.origin,
@@ -91,6 +103,7 @@ export function loadConfig(env = process.env) {
       mfaPerSession: integer(env, 'ADMIN_RL_MFA_SESSION', 5),
       mfaPerUser: integer(env, 'ADMIN_RL_MFA_USER', 10),
       uploadPerUser: integer(env, 'ADMIN_RL_UPLOAD_USER', 60),
+      quotePerClient: integer(env, 'ADMIN_RL_QUOTE', 30),
       publishPerUser: integer(env, 'ADMIN_RL_PUBLISH_USER', 60),
     }),
   });

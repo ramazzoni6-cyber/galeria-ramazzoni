@@ -1,6 +1,8 @@
 import { BRAND_INFO } from '../data/products.js';
 import { buildWhatsAppCheckoutUrl, formatCentsToBRL } from '../utils/Formatters.js';
 
+import { ShippingQuote, shippingApiUrl } from './ShippingQuote.js';
+
 export class ShoppingBag {
   constructor({
     container,
@@ -15,6 +17,8 @@ export class ShoppingBag {
 
     this.opened = false;
     this.returnFocusEl = null;
+    const api = shippingApiUrl(import.meta.env?.VITE_SHIPPING_API_URL);
+    this.shipping = api ? new ShippingQuote(api) : null;
 
     this.unsubscribe = this.bagStore.subscribe(() => {
       if (this.opened) {
@@ -191,6 +195,7 @@ export class ShoppingBag {
       }
 
       body.appendChild(list);
+      if (this.shipping) body.appendChild(this.shipping.render(snapshot.items));
     }
 
     // Rodapé com subtotal demonstrativo

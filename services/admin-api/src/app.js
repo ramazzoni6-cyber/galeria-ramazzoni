@@ -8,6 +8,8 @@ import { shortHash } from './log.js';
 import { registerCatalogRoutes } from './catalog.js';
 import { registerOperationsRoutes } from './operations.js';
 import { registerOrderRoutes } from './orders.js';
+import { registerShippingRoutes } from './shipping.js';
+import { createCorreios } from './correios.js';
 import { registerPublicationRoutes } from './publication.js';
 import { registerMediaRoutes } from './media.js';
 
@@ -44,7 +46,8 @@ function originAllowed(req, config) {
   return false;
 }
 
-export function createApp({ config, gotrue, log, now = Date.now, sessions, limiter }) {
+export function createApp({ config, gotrue, log, now = Date.now, sessions, limiter, correios }) {
+  const carrier = correios !== undefined ? correios : config.correios ? createCorreios(config.correios, { now }) : null;
   const store = sessions ?? new SessionStore({ idleMs: config.idleMs, maxMs: config.maxMs, now });
   const rl = limiter ?? new RateLimiter({ now });
 
@@ -385,12 +388,25 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
   registerPublicationRoutes({ route, gotrue, ok, log, rl, config });
   registerOperationsRoutes({ route, gotrue, ok, log });
   registerOrderRoutes({ route, gotrue, ok, log });
+  registerShippingRoutes({ route, gotrue, ok, log, rl, config, correios: carrier, clientIp });
 
   // ------------------------------------------------------------------ despacho
   return async function handle(req, res) {
     try {
       const path = new URL(req.url ?? '/', 'http://x').pathname;
       const method = req.method ?? 'GET';
+      // Rota pública da loja: CORS só para as origens configuradas, sem cookie nem credencial.
+      const publicMatch = matchRoute(method === 'OPTIONS' ? (req.headers['access-control-request-method'] ?? '') : method, path);
+      const fromStore = Boolean(publicMatch?.def.public) && config.storeOrigins.includes(req.headers.origin);
+      if (fromStore) {
+        res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+        res.setHeader('Vary', 'Origin');
+        if (method === 'OPTIONS') {
+          res.writeHead(204, { 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' });
+          res.end();
+          return;
+        }
+      }
       const matched = matchRoute(method, path);
       if (!matched) {
         const known = pathKnown(path);
@@ -398,7 +414,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
       }
       const { def, params } = matched;
 
-      if (!SAFE_METHODS.has(method) && !originAllowed(req, config)) throw new HttpError(403, 'origin_not_allowed');
+      if (!SAFE_METHODS.has(method) && !(def.public ? fromStore : originAllowed(req, config))) throw new HttpError(403, 'origin_not_allowed');
       const body = def.body ? await readJsonBody(req) : undefined;
 
       let id = null;

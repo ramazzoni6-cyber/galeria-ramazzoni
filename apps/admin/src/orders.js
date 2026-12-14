@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { brl, parseMoney, toCsv } from './format.js';
+import { orderQuote } from './shipping.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
 // Fase 10 — pedidos, clientes e relatórios (somente administrador). Só createElement/textContent.
@@ -148,6 +149,10 @@ export function ordersView(ctx) {
       total.textContent = `Total: ${brl(items.reduce((s, it) => s + it.unit * it.quantity, ship))}`;
     }
     shipping.input.addEventListener('input', refresh);
+    const quoteBox = orderQuote(ctx, () => items, (cents) => {
+      shipping.input.value = (cents / 100).toFixed(2).replace('.', ',');
+      refresh();
+    });
     const add = button('Adicionar item', () => {
       ctx.error.textContent = '';
       const v = variants.find((x) => x.id === variant.input.value);
@@ -175,7 +180,7 @@ export function ordersView(ctx) {
     box.replaceChildren(el('div', { class: 'row' }, button('Voltar', listScreen, 'secondary')),
       el('div', { class: 'card' }, el('h3', { text: 'Novo pedido' }), ...customer.nodes, addCustomer, newCustomer, ...channel.nodes),
       el('div', { class: 'card' }, el('h3', { text: 'Itens' }), ...product.nodes, ...variant.nodes, ...qty.nodes, ...price.nodes, add, itemList),
-      el('div', { class: 'card' }, el('h3', { text: 'Entrega' }), ...shipping.nodes, ...address.nodes, ...notes.nodes, total,
+      el('div', { class: 'card' }, el('h3', { text: 'Entrega' }), quoteBox, ...shipping.nodes, ...address.nodes, ...notes.nodes, total,
         el('p', { class: 'muted', text: 'Ao registrar, as peças saem do estoque.' }), save));
   }
 
@@ -210,7 +215,8 @@ export function ordersView(ctx) {
           el('strong', { text: brl(i.unitPriceCents * i.quantity) })))),
         el('p', { text: `Produtos ${brl(order.subtotalCents)} · Frete ${brl(order.shippingCents)} · Total ${brl(order.totalCents)}` }),
         actions),
-      el('div', { class: 'card' }, ...tracking.nodes, saveTracking),
+      el('div', { class: 'card' }, ...tracking.nodes, saveTracking,
+        ...(order.trackingCode ? [el('p', {}, el('a', { href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Abrir o rastreamento dos Correios' }))] : [])),
       el('div', { class: 'card' }, el('h3', { text: 'Histórico' }),
         el('ul', { class: 'items' }, ...history.map((h) => el('li', {}, el('span', { text: `${when(h.at)} · ${STATUS[h.to]}${h.note ? ` · ${h.note}` : ''}` }))))));
   }

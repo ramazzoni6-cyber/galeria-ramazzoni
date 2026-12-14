@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [1.4.0] - 2026-12-14
+
+### Fase 12 — envio e Correios (cotação na loja desligada até a ativação: docs/PRODUCAO.md §15)
+- Painel: tela "Envio" (CEP de origem; métodos Correios, valor fixo e retirada), peso e medidas por produto, cálculo de frete no novo pedido e link de rastreamento.
+- Loja: cálculo de frete por CEP na sacola; link de rastreamento em "Meus pedidos".
+- Servidor: preço e prazo pela API dos Correios com as credenciais do contrato; cotação pública limitada, só para as origens da loja.
+- Ainda NÃO testado contra a API real dos Correios. O rastreio é por link para o site oficial (sem consulta automática).
+- Testes: pgTAP 246, servidor 94, loja 22.
+
 ## [1.3.0] - 2026-12-14
 
 ### Nova tela de entrada do painel (docs/ADMIN_LOGIN_UI.md)

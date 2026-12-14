@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { mediaSection } from './media.js';
 import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
+import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
@@ -32,7 +33,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     return false;
   };
   const nav = () => {
-    const items = [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Usuários', users], ['Auditoria', audit]] : [])];
+    const items = [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Envio', shipping], ['Usuários', users], ['Auditoria', audit]] : [])];
     return el('nav', { class: 'row', 'aria-label': 'Seções' }, ...items.map(([label, fn]) => {
       const b = el('button', { type: 'button', class: 'secondary', text: label });
       b.addEventListener('click', fn);
@@ -51,6 +52,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     frame(header(title), nav(), error, ...view({ error, guard, isAdmin, reload }));
   };
   function orders() { section('Pedidos', ordersView, orders); }
+  function shipping() { section('Envio', shippingView, shipping); }
   function customers() { section('Clientes', customersView, customers); }
   function reports() { section('Relatórios', reportsView, reports); }
   function stations() { section('Estações da galeria', stationsView, stations); }
@@ -112,6 +114,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     if (!variants.length) nodes.push(el('p', { class: 'muted', text: 'Sem variantes.' }));
     for (const v of variants) nodes.push(variantCard(v, error, reload));
     nodes.push(variantForm(id, error, reload));
+    if (isAdmin) nodes.push(productShippingCard({ error, guard }, id));
     nodes.push(mediaSection({ productId: id, colors: [...new Set(variants.map((v) => v.colorId))], isAdmin, guard, error }));
     frame(...nodes);
   }

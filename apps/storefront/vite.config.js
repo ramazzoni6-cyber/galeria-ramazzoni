@@ -2,8 +2,10 @@ import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
   // Origem do Supabase (pública por natureza) liberada na CSP apenas para leitura do catálogo e das fotos.
-  const supabase = loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL?.replace(/\/+$/, '') ?? '';
-  const extra = /^https?:\/\/[^\s/;]+$/.test(supabase) ? ` ${supabase}` : '';
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const origins = [env.VITE_SUPABASE_URL, env.VITE_SHIPPING_API_URL]
+    .map((v) => v?.replace(/\/+$/, '') ?? '').filter((v) => /^https?:\/\/[^\s/;]+$/.test(v));
+  const extra = origins.map((v) => ` ${v}`).join('');
   return {
   publicDir: 'public',
   server: {

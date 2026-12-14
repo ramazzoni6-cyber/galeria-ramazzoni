@@ -828,3 +828,19 @@
 }
 .account-message { min-height: 1.4em; color: var(--color-beige); }
 .account-message.is-error { color: var(--color-danger); }
+
+/* Frete na sacola */
+.shipping-quote { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.shipping-row { display: flex; gap: 8px; }
+.shipping-row input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: 8px 12px;
+  background: var(--color-black);
+  color: var(--color-offwhite);
+  border: 1px solid var(--color-gold-muted);
+  font: inherit;
+  font-size: 16px;
+}
+.shipping-result { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }

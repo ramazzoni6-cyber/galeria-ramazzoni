@@ -204,7 +204,8 @@ export class AccountPanel {
         el('strong', { text: `Pedido #${o.number} · ${STATUS[o.status] ?? o.status}` }),
         el('span', { text: `${new Date(o.createdAt).toLocaleDateString('pt-BR')} · ${formatCentsToBRL(o.totalCents)}` }),
         ...o.items.map((i) => el('span', { text: `${i.quantity} × ${i.name} · ${i.color} · ${i.size}` })),
-        ...(o.trackingCode ? [el('span', { text: `Rastreio: ${o.trackingCode}` })] : [])))
+        ...(o.trackingCode ? [el('span', { text: `Rastreio: ${o.trackingCode}` }),
+          el('a', { href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Rastrear nos Correios' })] : [])))
       : [el('p', { text: 'Você ainda não tem pedidos pela conta.' })];
 
     const addresses = data.addresses.map((a) => {
