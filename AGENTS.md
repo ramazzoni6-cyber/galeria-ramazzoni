@@ -6,6 +6,7 @@ Este documento define as diretrizes obrigatórias e permanentes para todos os ag
 - [`docs/GUIA_FOTOGRAFICO.md`](./docs/GUIA_FOTOGRAFICO.md) — Direção fotográfica `3:4`, fidelidade ao produto, derivados e entrega de imagens.
 - [`docs/PRODUCT_EXPERIENCE.md`](./docs/PRODUCT_EXPERIENCE.md) — Módulo comercial editorial integrado (`RAMAZZONI — PRODUCT EXPERIENCE`).
 - [`docs/ADMIN_SECURITY.md`](./docs/ADMIN_SECURITY.md) — Painel administrativo, backend (Supabase + BFF) e roteiro de implementação por fases.
+- [`docs/ADMIN_LOGIN_UI.md`](./docs/ADMIN_LOGIN_UI.md) — Direção visual das telas de autenticação do painel.
 
 ---
 

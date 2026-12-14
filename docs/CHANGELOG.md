@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [1.3.0] - 2026-12-14
+
+### Nova tela de entrada do painel (docs/ADMIN_LOGIN_UI.md)
+- Layout em duas colunas com fotografia do Moletom Gola; mostrar/ocultar senha; telas de MFA no mesmo padrão.
+- Novo: "Esqueci minha senha" e definição de senha por convite, com o segundo fator exigido quando já ativo (só contas da equipe).
+- Corrigido: o QR code do autenticador não aparecia (só a chave manual).
+- Painel publicado com proteção contra incorporação em outras páginas e indexação.
+- Testes: servidor 90.
+
 ## [1.2.0] - 2026-12-14
 
 ### Fase 11 — conta do cliente na loja (desligada até a ativação: docs/PRODUCAO.md §13)

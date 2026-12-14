@@ -95,6 +95,17 @@ export async function startMockUpstream(clock) {
       f.status = 'verified';
       return json(200, issue(user, 'aal2'));
     }
+    if (url.pathname === '/auth/v1/recover') return json(200, {});
+    if (url.pathname === '/auth/v1/user') {
+      const u = [...state.users.values()].find((x) => x.id === subOf(req.headers.authorization));
+      if (!u) return json(401, { error_code: 'bad_jwt' });
+      if (req.method === 'PUT') {
+        const claims = JSON.parse(Buffer.from(String(req.headers.authorization).split('.')[1], 'base64url'));
+        if (u.factors.length && claims.aal !== 'aal2') return json(401, { error_code: 'insufficient_aal' });
+        u.password = body.password;
+      }
+      return json(200, { id: u.id, factors: u.factors });
+    }
     if (url.pathname === '/auth/v1/logout') return json(204);
     if (url.pathname === '/rest/v1/user_roles') {
       const wanted = (url.searchParams.get('user_id') ?? '').replace('eq.', '');

@@ -113,3 +113,7 @@ O código já está publicado, mas o botão "Conta" só aparece depois destes pa
 6. Testar com um e-mail seu: criar, confirmar, entrar, recuperar a senha e excluir.
 
 Com essas variáveis a loja também passa a ler o catálogo publicado no Supabase; o que não houver publicado continua como o catálogo de demonstração.
+
+## 14. Ativar "Esqueci minha senha" no painel (🔒 feito por uma pessoa)
+1. Supabase → Authentication → URL Configuration → *Redirect URLs*: adicionar `https://ramazzoni-admin.pages.dev/`.
+2. Configurar SMTP próprio (§13, passo 1): sem ele o e-mail só chega para membros da organização no Supabase.

@@ -1,5 +1,8 @@
 // Utilitários de interface compartilhados. DOM somente com createElement/textContent (nunca innerHTML).
 export const MESSAGES = {
+  weak_password: 'Senha fraca. Use pelo menos 12 caracteres, sem repetir a anterior.',
+  invalid_link: 'O link expirou ou já foi usado. Peça um novo.',
+  mfa_code_required: 'Informe o código do seu aplicativo autenticador.',
   invalid_credentials: 'E-mail ou senha inválidos, ou acesso não autorizado.',
   invalid_code: 'Código inválido. Confira o aplicativo autenticador.',
   invalid_request: 'Confira os campos informados.',

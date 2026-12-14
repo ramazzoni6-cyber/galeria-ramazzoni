@@ -82,3 +82,5 @@ Dependências são instaladas uma única vez na raiz (`npm.cmd ci`), com npm wor
 - [docs/TESTES.md](./docs/TESTES.md) — Matriz de testes executados, métricas e limitações conhecidas.
 - [docs/DEPLOY.md](./docs/DEPLOY.md) — Procedimento seguro de publicação estática e rollback.
 - [docs/CHANGELOG.md](./docs/CHANGELOG.md) — Histórico versionado de entregas.
+
+Telas de entrada do painel: [docs/ADMIN_LOGIN_UI.md](docs/ADMIN_LOGIN_UI.md).

@@ -15,6 +15,8 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const EMAIL_MAX = 254;
 const PASSWORD_MAX = 256;
 const CODE_RE = /^\d{6}$/;
+const PASSWORD_MIN = 12;
+const TOKEN_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 
 function clientIp(req, config) {
   if (config.trustProxy) {
@@ -210,6 +212,84 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
       });
       log('login_password_ok', { uid: shortHash(tokens.userId), ip: shortHash(ip) });
       return ok(200, { stage: verified ? 'mfa_challenge' : 'mfa_enroll', csrfToken: csrf }, { 'Set-Cookie': cookieFor(id) });
+    },
+  });
+
+  // "Esqueci minha senha": resposta sempre igual, exista a conta ou não.
+  route('POST', '/api/auth/recover', {
+    auth: 'none',
+    body: true,
+    handler: async ({ req, body }) => {
+      const email = typeof body.email === 'string' ? body.email.trim() : '';
+      if (!email || email.length > EMAIL_MAX || !email.includes('@')) throw new HttpError(400, 'invalid_request');
+      const ip = clientIp(req, config);
+      const acct = shortHash(email.toLowerCase());
+      const { windowMs, loginPerIp, loginPerAccount } = config.limits;
+      const byIp = rl.hit(`recover:ip:${ip}`, loginPerIp, windowMs);
+      const byAcct = rl.hit(`recover:acct:${acct}`, loginPerAccount, windowMs);
+      if (!byIp.ok || !byAcct.ok) throw new HttpError(429, 'rate_limited');
+      try {
+        await gotrue.recover(email, `${config.adminOrigin}/`);
+      } catch (e) {
+        // Um 4xx/429 do Auth pode depender de a conta existir; não é repassado.
+        if (!(e instanceof UpstreamError) || e.status === 0 || e.status >= 500) throw upstreamToHttp(e);
+        log('recover_rejected', { acct });
+      }
+      return ok(200, { ok: true });
+    },
+  });
+
+  // Define a senha a partir do link de recuperação/convite. O segundo fator, se existir, continua exigido.
+  route('POST', '/api/auth/reset', {
+    auth: 'none',
+    body: true,
+    handler: async ({ req, body }) => {
+      const token = typeof body.token === 'string' ? body.token : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      const code = typeof body.code === 'string' ? body.code.trim() : '';
+      if (!TOKEN_RE.test(token) || token.length > 4096 || password.length > PASSWORD_MAX || (code && !CODE_RE.test(code))) {
+        throw new HttpError(400, 'invalid_request');
+      }
+      if (password.length < PASSWORD_MIN) throw new HttpError(400, 'weak_password');
+      const ip = clientIp(req, config);
+      const { windowMs, loginPerIp, mfaPerUser } = config.limits;
+      if (!rl.hit(`reset:ip:${ip}`, loginPerIp, windowMs).ok) throw new HttpError(429, 'rate_limited');
+
+      const expired = (e) => (e instanceof UpstreamError && [400, 401, 403, 404, 422].includes(e.status) ? new HttpError(401, 'invalid_link') : upstreamToHttp(e));
+      let user;
+      let profile;
+      try {
+        user = await gotrue.getUser(token);
+        profile = await gotrue.getOwnProfile(token, user.userId);
+      } catch (e) {
+        throw expired(e);
+      }
+      // Só contas da equipe: conta de cliente da loja não troca senha por aqui.
+      if (!profile || !profile.active) throw new HttpError(401, 'invalid_link');
+
+      let access = token;
+      const factor = user.factors.find((f) => f.factor_type === 'totp' && f.status === 'verified');
+      if (factor) {
+        if (!code) throw new HttpError(400, 'mfa_code_required');
+        if (!rl.hit(`mfa:uid:${user.userId}`, mfaPerUser, windowMs).ok) throw new HttpError(429, 'rate_limited');
+        try {
+          const challengeId = await gotrue.challenge(token, factor.id);
+          access = (await gotrue.verify(token, factor.id, challengeId, code)).accessToken;
+        } catch (e) {
+          if (e instanceof UpstreamError && [400, 401, 422].includes(e.status)) throw new HttpError(401, 'invalid_code');
+          throw upstreamToHttp(e);
+        }
+      }
+      try {
+        await gotrue.updatePassword(access, password);
+      } catch (e) {
+        if (e instanceof UpstreamError && ['weak_password', 'same_password'].includes(e.code)) throw new HttpError(400, 'weak_password');
+        throw expired(e);
+      }
+      await gotrue.logoutEverywhere(access).catch(() => {});
+      store.destroyByUser(user.userId);
+      log('password_reset', { uid: shortHash(user.userId) });
+      return ok(200, { ok: true });
     },
   });
 

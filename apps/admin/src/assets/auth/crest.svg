@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" role="img" aria-label="Emblema Ramazzoni">
+  <rect width="160" height="120" rx="8" fill="#0d0c0b"/>
+  <g fill="none" stroke="#c8a45d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M54 74 C38 64, 36 38, 52 24"/>
+    <path d="M106 74 C122 64, 124 38, 108 24"/>
+    <path d="M44 62 L39 58 M41 50 L36 47 M43 38 L39 34 M49 28 L46 23"/>
+    <path d="M116 62 L121 58 M119 50 L124 47 M117 38 L121 34 M111 28 L114 23"/>
+    <path d="M66 78 Q80 71 94 78"/>
+  </g>
+  <g fill="#c8a45d">
+    <path d="M64 56 C64 48, 70 43, 77 43 L89 43 C94 43, 98 38, 99 35 C101 37, 101 43, 97 47 L96 60 L92 60 L92 51 L85 51 L84 60 L80 60 L80 51 L72 51 L71 60 L67 60 L68 50 C65 51, 63 54, 62 57 Z"/>
+    <circle cx="93" cy="41" r="4.5"/>
+  </g>
+  <text x="80" y="101" text-anchor="middle" fill="#e6d3a7" font-family="Georgia, 'Times New Roman', serif" font-size="15" letter-spacing="3.5">RAMAZZONI</text>
+</svg>

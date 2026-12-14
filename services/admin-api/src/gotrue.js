@@ -118,7 +118,10 @@ export function createGoTrue({ supabaseUrl, publishableKey, timeoutMs, storageTi
     async enrollTotp(accessToken, friendlyName) {
       const d = await call('/auth/v1/factors', { method: 'POST', token: accessToken, body: { factor_type: 'totp', friendly_name: friendlyName } });
       if (!d?.id || !d?.totp) throw new UpstreamError(502, 'bad_enroll_response');
-      return { factorId: d.id, qrCode: d.totp.qr_code ?? null, secret: d.totp.secret ?? null, uri: d.totp.uri ?? null };
+      // A API devolve o SVG cru; a tela só aceita data: URI (dentro de <img> o SVG não executa script).
+      let qr = d.totp.qr_code ?? null;
+      if (typeof qr === 'string' && /^\s*<(\?xml|svg)/.test(qr)) qr = `data:image/svg+xml;base64,${Buffer.from(qr).toString('base64')}`;
+      return { factorId: d.id, qrCode: qr, secret: d.totp.secret ?? null, uri: d.totp.uri ?? null };
     },
     async challenge(accessToken, factorId) {
       const d = await call(`/auth/v1/factors/${encodeURIComponent(factorId)}/challenge`, { method: 'POST', token: accessToken, body: {} });
@@ -138,6 +141,20 @@ export function createGoTrue({ supabaseUrl, publishableKey, timeoutMs, storageTi
     },
     async rpc(accessToken, name, args) {
       return call(`/rest/v1/rpc/${name}`, { method: 'POST', token: accessToken, body: args });
+    },
+    async recover(email, redirectTo) {
+      await call(`/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, { method: 'POST', body: { email } });
+    },
+    async getUser(accessToken) {
+      const d = await call('/auth/v1/user', { token: accessToken });
+      if (typeof d?.id !== 'string') throw new UpstreamError(502, 'bad_user_response');
+      return { userId: d.id, factors: Array.isArray(d.factors) ? d.factors : [] };
+    },
+    async updatePassword(accessToken, password) {
+      await call('/auth/v1/user', { method: 'PUT', token: accessToken, body: { password } });
+    },
+    async logoutEverywhere(accessToken) {
+      await call('/auth/v1/logout?scope=global', { method: 'POST', token: accessToken, body: {} });
     },
     async logout(accessToken) {
       await call('/auth/v1/logout?scope=local', { method: 'POST', token: accessToken, body: {} });

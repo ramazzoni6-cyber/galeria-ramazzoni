@@ -4,7 +4,16 @@
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    if (!url.pathname.startsWith('/api/')) {
+      const asset = await env.ASSETS.fetch(request);
+      const res = new Response(asset.body, asset);
+      // O painel não pode ser embutido em outra página nem indexado.
+      res.headers.set('content-security-policy', "frame-ancestors 'none'");
+      res.headers.set('x-frame-options', 'DENY');
+      res.headers.set('referrer-policy', 'no-referrer');
+      res.headers.set('x-robots-tag', 'noindex, nofollow');
+      return res;
+    }
 
     if (!env.BFF_URL || !/^https:\/\/[^/]+$/.test(env.BFF_URL)) {
       return new Response(JSON.stringify({ error: 'bff_not_configured' }), {
