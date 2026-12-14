@@ -1,0 +1,8 @@
+// Loja no Cloudflare Workers (somente arquivos estáticos). O build roda "npm run build" e depois
+// "npx wrangler deploy" na raiz; sem este arquivo o wrangler não sabe qual aplicação do monorepo publicar.
+// O painel do admin é outro projeto (Cloudflare Pages) e não usa este arquivo.
+{
+  "name": "fancy-sound-d983",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "apps/storefront/dist" }
+}
