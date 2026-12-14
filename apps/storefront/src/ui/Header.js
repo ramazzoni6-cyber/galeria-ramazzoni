@@ -7,11 +7,13 @@ export class Header {
     onNavigateStation,
     onToggleCatalogMode,
     onOpenBag,
+    onOpenAccount,
   }) {
     this.container = container;
     this.onNavigateStation = onNavigateStation;
     this.onToggleCatalogMode = onToggleCatalogMode;
     this.onOpenBag = onOpenBag;
+    this.onOpenAccount = onOpenAccount;
 
     this.bagBadgeEl = null;
     this.bagBtnEl = null;
@@ -120,7 +122,17 @@ export class Header {
     this.bagBadgeEl.textContent = '0';
 
     this.bagBtnEl.append(bagLabel, this.bagBadgeEl);
-    actions.append(this.modeToggleBtnEl, this.bagBtnEl);
+    actions.append(this.modeToggleBtnEl);
+    if (typeof this.onOpenAccount === 'function') {
+      const accountBtn = document.createElement('button');
+      accountBtn.type = 'button';
+      accountBtn.className = 'mode-toggle-btn';
+      accountBtn.textContent = 'Conta';
+      accountBtn.setAttribute('aria-label', 'Minha conta');
+      accountBtn.addEventListener('click', () => this.onOpenAccount());
+      actions.append(accountBtn);
+    }
+    actions.append(this.bagBtnEl);
 
     inner.append(brandBtn, nav, actions);
     this.container.appendChild(inner);

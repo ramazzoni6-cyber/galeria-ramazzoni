@@ -44,7 +44,8 @@ try {
 // 2. Supabase config (referência local; produção é configurada na plataforma e conferida à mão)
 const toml = read('supabase/config.toml');
 const val = (k) => new RegExp(`^${k}\\s*=\\s*(.+)$`, 'm').exec(toml)?.[1]?.trim();
-add(val('enable_signup') === 'false' ? 'OK' : 'FALHA', 'Auth: cadastro público desabilitado (enable_signup=false)');
+// Desde a fase 11 o cliente cria conta na loja: o que protege o painel é user_roles + MFA, e o e-mail tem de ser confirmado.
+add(val('enable_signup') !== 'true' || val('enable_confirmations') === 'true' ? 'OK' : 'FALHA', 'Auth: cadastro público só com e-mail confirmado');
 add(val('enable_anonymous_sign_ins') === 'false' ? 'OK' : 'FALHA', 'Auth: login anônimo desabilitado');
 add(Number(val('minimum_password_length')) >= 12 ? 'OK' : 'FALHA', 'Auth: senha mínima ≥ 12');
 add(val('enable_refresh_token_rotation') === 'true' ? 'OK' : 'FALHA', 'Auth: rotação de refresh token');

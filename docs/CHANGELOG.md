@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [1.2.0] - 2026-12-14
+
+### Fase 11 — conta do cliente na loja (desligada até a ativação: docs/PRODUCAO.md §13)
+- Loja: botão "Conta" com cadastro, confirmação por e-mail, login, recuperação de senha, perfil, até 5 endereços, "Meus pedidos", baixar os dados e excluir a conta.
+- Banco: endereços e RPCs `account_*` (o cliente só alcança os próprios dados e nenhuma tabela interna); exclusão bloqueada com pedido em andamento; pedidos antigos são mantidos anonimizados.
+- Cadastro criado pela equipe NÃO é vinculado automaticamente a uma conta com o mesmo e-mail.
+- Testes: pgTAP 232, loja 20, servidor 86; e2e passando.
+
 ## [1.1.0] - 2026-12-14
 
 ### Fase 10 — pedidos, clientes e relatórios (somente administrador)

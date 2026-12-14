@@ -35,13 +35,13 @@ file_size_limit = "50MiB"
 
 [auth]
 enabled = true
-site_url = "http://127.0.0.1:5174"
-additional_redirect_urls = ["http://127.0.0.1:5174"]
+site_url = "http://127.0.0.1:5173"
+additional_redirect_urls = ["http://127.0.0.1:5173/", "http://127.0.0.1:5174"]
 jwt_expiry = 900
 enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
 # Cadastro público DESABILITADO: acesso somente por convite de administrador.
-enable_signup = false
+enable_signup = true
 enable_anonymous_sign_ins = false
 minimum_password_length = 12
 

@@ -792,3 +792,39 @@
   border: 1px solid var(--color-gold-muted);
   background: rgba(20, 17, 15, 0.85);
 }
+
+/* Conta do cliente */
+.account-body { display: flex; flex-direction: column; gap: 14px; }
+.account-form, .account-field { display: flex; flex-direction: column; gap: 6px; }
+.account-form { gap: 14px; }
+.account-field input {
+  min-height: var(--touch-min);
+  padding: 8px 12px;
+  background: var(--color-black);
+  color: var(--color-offwhite);
+  border: 1px solid var(--color-gold-muted);
+  font: inherit;
+  font-size: 16px;
+}
+.account-check { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.account-body a { color: var(--color-gold-bright); }
+.account-link {
+  align-self: flex-start;
+  min-height: var(--touch-min);
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--color-gold-bright);
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--color-gold-muted);
+}
+.account-message { min-height: 1.4em; color: var(--color-beige); }
+.account-message.is-error { color: var(--color-danger); }

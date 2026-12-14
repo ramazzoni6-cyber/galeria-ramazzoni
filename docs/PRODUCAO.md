@@ -40,7 +40,7 @@ ADMIN_API_HOST=127.0.0.1                      # exposto só pelo proxy
 ## 4. Supabase de produção (🔒 criação e alterações)
 
 Configurar **na plataforma** (o `supabase/config.toml` é só a referência local; o preflight confere o arquivo, não o projeto remoto):
-- Cadastro público **desligado**; login anônimo desligado; senha mínima 12; confirmação de e-mail; rotação de refresh token; JWT ≤ 1 h; MFA TOTP habilitado.
+- Cadastro público desligado até ativar a conta do cliente (§13); login anônimo desligado; senha mínima 12; confirmação de e-mail; rotação de refresh token; JWT ≤ 1 h; MFA TOTP habilitado.
 - URL do site e URLs de retorno **exatas** (`https://admin.<dominio>`); SMTP próprio autorizado.
 - Aplicar as migrações `supabase/migrations/*` em ordem (`supabase db push` contra o projeto de produção 🔒) e rodar os testes pgTAP **antes**, em homologação.
 - Buckets `media-private` (privado) e `media-public` conferidos após a migração; limites e tipos de arquivo como no local.
@@ -102,3 +102,14 @@ Uma instância do BFF; sem recuperação de senha/MFA (apoio manual pela platafo
 - **Pages → Settings → Variables:** `BFF_URL=https://<servico>.onrender.com` (sem barra final).
 - **Servidor (Render/Railway):** Node, raiz do repositório, `npm install`, start `node services/admin-api/src/server.js`, **uma instância**. Variáveis: `ADMIN_ENV=production`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `ADMIN_ORIGIN=https://<painel>.pages.dev`, `ADMIN_TRUST_PROXY=true`, `ADMIN_API_HOST=0.0.0.0`.
 - **Limite conhecido:** o IP por visitante vem do cabeçalho repassado pelo Pages; quem acessar o servidor direto pode forjá-lo e escapar do limite por IP (o limite por conta continua valendo).
+
+## 13. Ativar a conta do cliente (🔒 feito por uma pessoa)
+O código já está publicado, mas o botão "Conta" só aparece depois destes passos, nesta ordem:
+1. **E-mail próprio (SMTP):** Supabase → Authentication → Emails → SMTP Settings. O envio padrão do Supabase só entrega para membros da organização e serve apenas para teste.
+2. **Política de privacidade:** revisar `docs/PRIVACIDADE-RASCUNHO.html` (com apoio jurídico), preencher os campos entre colchetes e salvar como `apps/storefront/public/privacidade.html`.
+3. **Authentication → URL Configuration:** *Site URL* = endereço da loja; em *Redirect URLs*, o mesmo endereço terminado em `/`.
+4. **Authentication → Sign In / Providers:** *Confirm email* **ligado**, senha mínima **12**, login anônimo desligado; só então ligar *Allow new users to sign up*. Recomendado: CAPTCHA em Attack Protection (exige ajuste no código antes; não ligar sem isso).
+5. **Variáveis de build da loja** (Cloudflare → projeto da loja → Settings → Build → Variables): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (chave **publishable**, nunca a secret) e `VITE_PRIVACY_URL=/privacidade.html`. Fazer uma nova publicação.
+6. Testar com um e-mail seu: criar, confirmar, entrar, recuperar a senha e excluir.
+
+Com essas variáveis a loja também passa a ler o catálogo publicado no Supabase; o que não houver publicado continua como o catálogo de demonstração.

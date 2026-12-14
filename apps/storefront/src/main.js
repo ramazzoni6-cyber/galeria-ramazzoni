@@ -15,6 +15,8 @@ import { ProductCard } from './ui/ProductCard.js';
 import { BottomSheet } from './ui/BottomSheet.js';
 import { ProductDetails } from './ui/ProductDetails.js';
 import { ShoppingBag } from './ui/ShoppingBag.js';
+import { AccountPanel } from './ui/AccountPanel.js';
+import { AccountService, accountConfig, parseAuthHash } from './data/AccountService.js';
 import { FallbackCatalog } from './ui/FallbackCatalog.js';
 import { StationRail } from './navigation/StationRail.js';
 import { ScrollController } from './navigation/ScrollController.js';
@@ -132,9 +134,46 @@ class RamazzoniGalleryApp {
     this.announce(okMsg);
   }
 
+  isShopDialogOpen() {
+    return Boolean(this.shoppingBag?.isOpen() || this.accountPanel?.isOpen());
+  }
+
+  // Conta do cliente: só existe com Supabase e política de privacidade configurados no build.
+  initAccount() {
+    const config = accountConfig(import.meta.env);
+    const root = document.getElementById('account-root');
+    if (!config || !root) return;
+    const service = new AccountService(config, { redirectTo: `${window.location.origin}/` });
+    this.accountPanel = new AccountPanel({
+      container: root,
+      service,
+      privacyUrl: config.privacyUrl,
+      onOpenStateChange: (opened) => {
+        this.syncModalBodyLock();
+        if (opened) this.stopRenderLoop();
+        else if (!this.productDetails?.isOpen()) this.requestRender(20);
+      },
+    });
+
+    // Retorno dos links de e-mail. O endereço é limpo na hora para o token não ficar no histórico.
+    const link = parseAuthHash(window.location.hash);
+    if (!link) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    window.setTimeout(() => {
+      if (link.type === 'recovery') {
+        this.accountPanel.open(() => this.accountPanel.showNewPassword(link.accessToken));
+      } else {
+        this.accountPanel.open(() => {
+          this.accountPanel.showSignIn();
+          this.accountPanel.say(link.type === 'signup' ? 'E-mail confirmado. Entre com sua senha.' : 'O link expirou ou já foi usado. Peça um novo.', link.type === 'error');
+        });
+      }
+    }, 0);
+  }
+
   isCameraInteractionLocked() {
     const detailsOpen = this.productDetails?.isOpen() || false;
-    const bagOpen = this.shoppingBag?.isOpen() || false;
+    const bagOpen = this.isShopDialogOpen() || false;
     const catalogActive = document.body.classList.contains('is-catalog-mode');
     return (
       detailsOpen ||
@@ -147,7 +186,7 @@ class RamazzoniGalleryApp {
 
   syncModalBodyLock() {
     const modalOpen =
-      (this.productDetails?.isOpen() || false) || (this.shoppingBag?.isOpen() || false);
+      (this.productDetails?.isOpen() || false) || (this.isShopDialogOpen() || false);
     document.documentElement.classList.toggle('is-dialog-open', modalOpen);
     document.body.classList.toggle('is-dialog-open', modalOpen);
   }
@@ -217,6 +256,7 @@ class RamazzoniGalleryApp {
   }
 
   initCommercialUI() {
+    this.initAccount();
     this.header = new Header({
       container: this.headerEl,
       onNavigateStation: (stationIndex) => {
@@ -237,6 +277,7 @@ class RamazzoniGalleryApp {
       onOpenBag: () => {
         this.shoppingBag.open();
       },
+      onOpenAccount: this.accountPanel ? () => this.accountPanel.open() : null,
     });
 
     this.productDetails = new ProductDetails({
@@ -510,7 +551,7 @@ class RamazzoniGalleryApp {
       } else {
         this.fpsMonitor.reset();
         this.fpsMonitor.isActive = true;
-        if (!this.productDetails?.isOpen() && !this.shoppingBag?.isOpen()) {
+        if (!this.productDetails?.isOpen() && !this.isShopDialogOpen()) {
           this.requestRender(20);
         }
       }
@@ -671,7 +712,7 @@ class RamazzoniGalleryApp {
   requestRender(extraFrames = 16) {
     if (!this.webglOperational || document.hidden) return;
     if (document.body.classList.contains('is-catalog-mode')) return;
-    if (this.productDetails?.isOpen() || this.shoppingBag?.isOpen()) return;
+    if (this.productDetails?.isOpen() || this.isShopDialogOpen()) return;
 
     this.settleFramesRemaining = Math.max(this.settleFramesRemaining, extraFrames);
     if (this.rafId === null) {
@@ -694,7 +735,7 @@ class RamazzoniGalleryApp {
       document.hidden ||
       document.body.classList.contains('is-catalog-mode') ||
       this.productDetails?.isOpen() ||
-      this.shoppingBag?.isOpen()
+      this.isShopDialogOpen()
     ) {
       return;
     }

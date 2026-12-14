@@ -1,0 +1,152 @@
+/**
+ * Conta do cliente (Fase 11): Supabase Auth + RPCs `account_*`, com a chave PUBLICÁVEL.
+ * O cliente nunca acessa tabelas; cada RPC filtra pelo próprio usuário no banco.
+ * Só o refresh token fica no navegador (localStorage); o access token vive em memória.
+ * A CSP sem scripts externos e a interface sem innerHTML são o que protege esse token.
+ */
+
+const STORE_KEY = 'rmz_account';
+
+export function accountConfig(env) {
+  const url = String(env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '');
+  const key = String(env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '');
+  const privacyUrl = String(env.VITE_PRIVACY_URL ?? '');
+  // Sem política de privacidade publicada a conta não liga: a loja passa a guardar dados pessoais.
+  if (!/^https?:\/\/[^\s/]+$/.test(url) || !key || !/^(https:\/\/[^\s]+|\/[^\s/][^\s]*)$/.test(privacyUrl)) return null;
+  return { url, key, privacyUrl };
+}
+
+export class AccountError extends Error {
+  constructor(code) {
+    super(code);
+    this.code = code;
+  }
+}
+
+/** Lê o retorno dos links de e-mail (#access_token=...&type=...). */
+export function parseAuthHash(hash) {
+  const p = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
+  if (p.get('error') || p.get('error_code')) return { type: 'error' };
+  const accessToken = p.get('access_token');
+  const type = p.get('type');
+  if (!accessToken || !['signup', 'recovery'].includes(type)) return null;
+  return { type, accessToken };
+}
+
+export class AccountService {
+  constructor({ url, key }, { fetchImpl, storage, redirectTo } = {}) {
+    this.url = url;
+    this.key = key;
+    this.fetch = fetchImpl ?? ((...a) => fetch(...a));
+    this.storage = storage ?? window.localStorage;
+    this.redirectTo = redirectTo ?? '';
+    this.accessToken = null;
+    this.expiresAt = 0;
+  }
+
+  async request(path, { method = 'POST', body, token } = {}) {
+    let res;
+    try {
+      res = await this.fetch(`${this.url}${path}`, {
+        method,
+        headers: { apikey: this.key, 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new AccountError('network');
+    }
+    const data = await res.json().catch(() => null);
+    if (res.ok) return data;
+    if (res.status === 429) throw new AccountError('rate_limited');
+    const code = data?.error_code ?? data?.message ?? data?.error ?? '';
+    throw new AccountError(typeof code === 'string' && code ? code : `http_${res.status}`);
+  }
+
+  hasSession() {
+    return Boolean(this.storage.getItem(STORE_KEY));
+  }
+
+  setSession(data) {
+    this.accessToken = data.access_token;
+    this.expiresAt = Date.now() + (Number(data.expires_in) || 0) * 1000;
+    this.storage.setItem(STORE_KEY, data.refresh_token);
+  }
+
+  clearSession() {
+    this.accessToken = null;
+    this.expiresAt = 0;
+    this.storage.removeItem(STORE_KEY);
+  }
+
+  async token() {
+    if (this.accessToken && Date.now() < this.expiresAt - 30_000) return this.accessToken;
+    const refresh = this.storage.getItem(STORE_KEY);
+    if (!refresh) throw new AccountError('signed_out');
+    try {
+      this.setSession(await this.request('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: refresh } }));
+    } catch (e) {
+      if (e.code === 'network' || e.code === 'rate_limited') throw e;
+      this.clearSession();
+      throw new AccountError('signed_out');
+    }
+    return this.accessToken;
+  }
+
+  query() {
+    return this.redirectTo ? `?redirect_to=${encodeURIComponent(this.redirectTo)}` : '';
+  }
+
+  signUp(email, password) {
+    return this.request(`/auth/v1/signup${this.query()}`, { body: { email, password } });
+  }
+
+  async signIn(email, password) {
+    this.setSession(await this.request('/auth/v1/token?grant_type=password', { body: { email, password } }));
+  }
+
+  requestPasswordReset(email) {
+    return this.request(`/auth/v1/recover${this.query()}`, { body: { email } });
+  }
+
+  // Usa o token do link de recuperação sem abrir sessão: depois a pessoa entra com a senha nova.
+  setPasswordFromRecovery(recoveryToken, password) {
+    return this.request('/auth/v1/user', { method: 'PUT', body: { password }, token: recoveryToken });
+  }
+
+  async signOut() {
+    try {
+      await this.request('/auth/v1/logout?scope=local', { token: await this.token() });
+    } catch {
+      // Sair sempre funciona neste aparelho, mesmo sem rede.
+    }
+    this.clearSession();
+  }
+
+  async rpc(name, args = {}) {
+    return this.request(`/rest/v1/rpc/${name}`, { body: args, token: await this.token() });
+  }
+
+  load() {
+    return this.rpc('account_get');
+  }
+
+  saveProfile({ name, phone, acceptPrivacy }) {
+    return this.rpc('account_save_profile', { p_name: name, p_phone: phone, p_accept_privacy: Boolean(acceptPrivacy) });
+  }
+
+  saveAddress(a) {
+    return this.rpc('account_save_address', {
+      p_id: a.id ?? null, p_recipient: a.recipient, p_cep: a.cep.replace(/\D/g, ''), p_street: a.street, p_number: a.number,
+      p_complement: a.complement, p_district: a.district, p_city: a.city, p_state: a.state,
+    });
+  }
+
+  deleteAddress(id) {
+    return this.rpc('account_delete_address', { p_id: id });
+  }
+
+  async deleteAccount() {
+    await this.rpc('account_delete');
+    this.clearSession();
+  }
+}
