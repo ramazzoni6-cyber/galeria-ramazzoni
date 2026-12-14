@@ -61,11 +61,21 @@ export function registerCatalogRoutes({ route, gotrue, ok, log }) {
   staff('GET', '/api/admin/products', {
     handler: async ({ session }) => {
       const rows = await gotrue.rest(session.accessToken, 'GET',
-        `products?select=${PRODUCT_COLS},product_revisions!product_revisions_product_id_fkey(revision_no,name,state)&order=updated_at.desc&limit=200`);
+        `products?select=${PRODUCT_COLS},product_revisions!product_revisions_product_id_fkey(revision_no,name,state),`
+        + 'product_variants(price_cents,inventory(quantity)),product_images(id,sort_order)&order=updated_at.desc&limit=200');
       return ok(200, {
         products: (rows ?? []).map((r) => {
           const latest = [...(r.product_revisions ?? [])].sort((a, b) => b.revision_no - a.revision_no)[0];
-          return { ...product(r), name: latest?.name ?? null, revisionState: latest?.state ?? null };
+          const prices = (r.product_variants ?? []).map((v) => v.price_cents).filter((c) => c !== null);
+          // Estoque só chega para administrador (RLS); para editor a relação vem vazia.
+          const stocks = (r.product_variants ?? []).flatMap((v) => [v.inventory ?? []].flat()).map((i) => i.quantity);
+          const cover = [...(r.product_images ?? [])].sort((a, b) => a.sort_order - b.sort_order)[0];
+          return {
+            ...product(r), name: latest?.name ?? null, revisionState: latest?.state ?? null,
+            priceCents: prices.length ? Math.min(...prices) : null,
+            stock: stocks.length ? stocks.reduce((sum, q) => sum + q, 0) : null,
+            imageId: cover?.id ?? null,
+          };
         }),
       });
     },

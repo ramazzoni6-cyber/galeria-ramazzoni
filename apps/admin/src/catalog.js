@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { mediaSection } from './media.js';
 import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
+import { productsView } from './products.js';
 import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
 import { MESSAGES, el, messageFor } from './ui.js';
@@ -77,57 +78,15 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   function users() { section('Usuários', usersView, users); }
   function audit() { section('Auditoria', auditView, audit); }
 
-  async function list() {
-    const error = el('p', { class: 'error', role: 'alert' });
-    const status = el('p', { class: 'muted', role: 'status', text: 'Carregando produtos… (a primeira vez pode levar até 1 minuto)' });
-    const ul = el('ul', { class: 'items' });
-    const retry = button('Tentar de novo', list, { class: 'secondary' });
-    retry.hidden = true;
-    current = 'Produtos';
-    frame(header('Produtos'), error, el('h3', { text: 'Produtos cadastrados' }), status, retry, ul, createForm(error));
-    const res = await api('GET', '/api/admin/products').catch(() => null);
-    if (res && guard(res)) return;
-    if (!res?.ok) {
-      status.textContent = '';
-      error.textContent = res ? messageFor(res) : MESSAGES.upstream_unavailable;
-      retry.hidden = false;
-      return;
-    }
-    const { products } = res.data;
-    status.textContent = products.length
-      ? `${products.length} produto(s).`
-      : 'Nenhum produto cadastrado ainda. As peças que aparecem na loja são uma vitrine de demonstração e não estão no banco de dados.';
-    for (const p of products) {
-      ul.append(el('li', {}, el('span', { text: `${p.name ?? '(sem nome)'} · ${p.slug} · ${STATUS[p.status] ?? p.status}` }),
-        button('Abrir', () => detail(p.id), { class: 'secondary' })));
-    }
-  }
-
-  function createForm(error) {
-    const btn = el('button', { type: 'submit', text: 'Criar rascunho' });
-    const form = el('form', { novalidate: '', class: 'card' },
-      el('h3', { text: 'Novo produto' }),
-      ...field('slug', 'Identificador (slug)', { maxlength: '80', required: '', pattern: '[a-z0-9]+(-[a-z0-9]+)*', placeholder: 'camisa-linho' }),
-      ...field('name', 'Nome', { maxlength: '160' }), btn);
-    form.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      error.textContent = '';
-      btn.disabled = true;
-      const body = { slug: form.slug.value.trim() };
-      if (form.name.value.trim()) body.name = form.name.value.trim();
-      const res = await api('POST', '/api/admin/products', body).catch(() => null);
-      btn.disabled = false;
-      if (!res) { error.textContent = MESSAGES.upstream_unavailable; return; }
-      if (guard(res)) return;
-      if (!res.ok) { error.textContent = messageFor(res); return; }
-      detail(res.data.product.id);
-    });
-    return form;
-  }
-
-  async function detail(id) {
+  function list() {
     current = 'Produtos';
     const error = el('p', { class: 'error', role: 'alert' });
+    frame(header('Produtos'), error, productsView({ isAdmin, guard, error, open: detail, reload: list }));
+  }
+
+  async function detail(id, message = '') {
+    current = 'Produtos';
+    const error = el('p', { class: 'error', role: 'alert', text: message });
     const res = await api('GET', `/api/admin/products/${encodeURIComponent(id)}`).catch(() => null);
     if (!res) { frame(el('p', { class: 'error', text: MESSAGES.upstream_unavailable })); return; }
     if (guard(res)) return;

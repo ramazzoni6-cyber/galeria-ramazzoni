@@ -2,6 +2,12 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [1.5.0] - 2026-12-14
+
+### Painel
+- Menu lateral por seção.
+- Cadastro de produtos em um cartão (foto, nome, descrição, cor, tamanhos, preço, estoque), com catálogo ao lado mostrando foto, preço e estoque. O produto nasce como rascunho.
+
 ## [1.4.0] - 2026-12-14
 
 ### Fase 12 — envio e Correios (cotação na loja desligada até a ativação: docs/PRODUCAO.md §15)
