@@ -1,6 +1,8 @@
 import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ mode }) => {
+  // Loja publicada cota o frete no servidor de produção (endereço público). Vazio desliga.
+  if (mode === 'production') process.env.VITE_SHIPPING_API_URL ??= 'https://galeria-ramazzoni.onrender.com';
   // Origem do Supabase (pública por natureza) liberada na CSP apenas para leitura do catálogo e das fotos.
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const origins = [env.VITE_SUPABASE_URL, env.VITE_SHIPPING_API_URL]

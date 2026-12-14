@@ -122,7 +122,19 @@ Com essas variáveis a loja também passa a ler o catálogo publicado no Supabas
 1. No painel → **Envio**: CEP de origem e métodos (PAC `03298`, SEDEX `03220`; conferir os códigos no contrato). Em cada produto, peso e medidas da peça embalada. Valor fixo e retirada já funcionam só com isso.
 2. **Correios:** o contrato precisa das APIs de Preço e Prazo liberadas. No portal Correios Web Services, gerar o *código de acesso* (Gestão de acesso a APIs).
 3. No **Render** → serviço do BFF → Environment: `CORREIOS_USER` (usuário do Meu Correios), `CORREIOS_ACCESS_CODE`, `CORREIOS_POSTCARD` (cartão de postagem). Digitar direto no Render; nunca no git nem em conversa.
-4. **Frete na loja:** no Render, `STORE_ORIGIN` = endereços da loja separados por vírgula; no build da loja, `VITE_SHIPPING_API_URL=https://galeria-ramazzoni.onrender.com` e publicar de novo.
+4. **Frete na loja:** já ligado. O build de produção aponta para o servidor do Render e o servidor aceita a loja `fancy-sound-d983`. Outro endereço de loja: `STORE_ORIGIN` no Render (lista separada por vírgula).
 5. Conferir um frete no painel contra o valor do site dos Correios antes de oferecer aos clientes. Se os Correios não aparecerem, olhar `correios_quote_failed` nos logs do Render.
 
 Limites: a cotação na loja só reconhece produtos publicados com medidas; várias peças viram uma caixa (maior comprimento e largura, alturas somadas); no plano gratuito do Render a primeira cotação após inatividade demora.
+
+## 16. Ativar "Gerar etiqueta" (MeusCorreios) (🔒 feito por uma pessoa)
+1. No MeusCorreios → Configurações → Tokens: gerar um token para o site (apagar o que tiver sido exposto).
+2. Render → Environment: `MEUSCORREIOS_TOKEN`, `MEUSCORREIOS_CARD` (cartão de postagem, só números) e, se houver mais de um remetente, `MEUSCORREIOS_SENDER`.
+3. No MeusCorreios → Configurações → Cadastro → Dicionário de Serviços: `PAC` e `SEDEX` apontando para os serviços do contrato.
+4. A primeira etiqueta é real: gerar uma, conferir no MeusCorreios e cancelar lá se for só teste.
+
+Se der "sem confirmação", conferir no MeusCorreios antes de tentar de novo. A API usada não calcula preço de frete.
+
+## 17. Manter o login depois de atualizações (🔒 feito por uma pessoa)
+Render → Environment → Add: `ADMIN_SESSION_SECRET` usando o botão **Generate** (32+ caracteres) → Save. Não anotar nem enviar o valor.
+Trocar ou apagar a chave desconecta todos. Sem ela, cada reinício do servidor pede login de novo.

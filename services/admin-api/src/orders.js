@@ -1,4 +1,5 @@
 import { HttpError } from './http.js';
+import { buildPackage } from './shipping.js';
 import { UpstreamError } from './gotrue.js';
 import { shortHash } from './log.js';
 import { parseBody, requireUuid, isUuid, t } from './validate.js';
@@ -56,7 +57,16 @@ const order = (r) => ({
   customerId: r.customer_id, customerName: r.customers?.name ?? null, paymentMethod: r.payment_method ?? null,
 });
 
-export function registerOrderRoutes({ route, gotrue, ok, log }) {
+// Caixa sugerida para a etiqueta, se todas as peças tiverem peso e medidas cadastrados.
+function suggestedPackage(lines) {
+  const items = lines.map((l) => {
+    const s = [l.product_variants?.products?.product_shipping ?? []].flat()[0];
+    return s && { quantity: l.quantity, weightG: s.weight_g, lengthCm: s.length_cm, widthCm: s.width_cm, heightCm: s.height_cm };
+  });
+  return items.length && items.every(Boolean) ? buildPackage(items) : null;
+}
+
+export function registerOrderRoutes({ route, gotrue, ok, log, labelAvailable = false }) {
   const def = (method, path, spec) => route(method, path, {
     auth: 'staff', role: 'admin', ...(spec.body ? { body: true } : {}),
     handler: async (ctx) => {
@@ -134,15 +144,17 @@ export function registerOrderRoutes({ route, gotrue, ok, log }) {
     handler: async ({ session, params }) => {
       const id = requireUuid(params.id);
       const tk = session.accessToken;
-      const [row] = await gotrue.rest(tk, 'GET', `orders?id=eq.${id}&select=${ORDER_COLS},shipping_address,notes`) ?? [];
+      const [row] = await gotrue.rest(tk, 'GET', `orders?id=eq.${id}&select=${ORDER_COLS},shipping_address,notes,recipient,label_state,label_link`) ?? [];
       if (!row) throw new HttpError(404, 'not_found');
       const [lines, history, who] = await Promise.all([
-        gotrue.rest(tk, 'GET', `order_items?order_id=eq.${id}&select=product_name,color_name,size,sku,quantity,unit_price_cents&order=id.asc`),
+        gotrue.rest(tk, 'GET', `order_items?order_id=eq.${id}&select=product_name,color_name,size,sku,quantity,unit_price_cents,product_variants(products(product_shipping(weight_g,length_cm,width_cm,height_cm)))&order=id.asc`),
         gotrue.rest(tk, 'GET', `order_status_history?order_id=eq.${id}&select=from_status,to_status,note,at&order=id.asc`),
         gotrue.rest(tk, 'GET', `customers?id=eq.${row.customer_id}&select=id,name,email,phone,notes,created_at`),
       ]);
       return ok(200, {
-        order: { ...order(row), shippingAddress: row.shipping_address, notes: row.notes },
+        order: { ...order(row), shippingAddress: row.shipping_address, notes: row.notes, recipient: row.recipient ?? null, labelState: row.label_state ?? null, labelLink: row.label_link ?? null },
+        labelAvailable,
+        suggestedPackage: suggestedPackage(lines ?? []),
         customer: customer(who?.[0]) ?? null,
         items: (lines ?? []).map((l) => ({ productName: l.product_name, colorName: l.color_name, size: l.size, sku: l.sku, quantity: l.quantity, unitPriceCents: l.unit_price_cents })),
         history: (history ?? []).map((h) => ({ from: h.from_status, to: h.to_status, note: h.note, at: h.at })),

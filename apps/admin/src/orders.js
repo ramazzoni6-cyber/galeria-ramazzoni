@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { brl, parseMoney, toCsv } from './format.js';
 import { orderQuote } from './shipping.js';
+import { labelCard } from './labels.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
 // Fase 10 — pedidos, clientes e relatórios (somente administrador). Só createElement/textContent.
@@ -227,6 +228,7 @@ export function ordersView(ctx) {
         el('p', { text: `Produtos ${brl(order.subtotalCents)} · Frete ${brl(order.shippingCents)} · Total ${brl(order.totalCents)}` }),
         actions),
       el('div', { class: 'card' }, el('p', { text: `Pagamento: ${order.paymentMethod ?? 'não informado'}` }), ...payment.nodes, savePayment),
+      labelCard(ctx, res.data, () => detailScreen(id)),
       el('div', { class: 'card' }, ...tracking.nodes, saveTracking,
         ...(order.trackingCode ? [el('p', {}, el('a', { href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Abrir o rastreamento dos Correios' }))] : [])),
       el('div', { class: 'card' }, el('h3', { text: 'Histórico' }),

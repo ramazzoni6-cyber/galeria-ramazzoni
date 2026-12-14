@@ -30,6 +30,7 @@ export const MESSAGES = {
   draft_exists: 'Já existe uma revisão em rascunho.',
   validation_failed: 'Dados inválidos. Confira os campos.',
   insufficient_stock: 'Estoque insuficiente para essa baixa.',
+  label_not_configured: 'Etiqueta ainda não configurada no servidor.',
   price_required: 'Essa peça ainda não tem preço. Informe o preço unitário.',
   invalid_transition: 'A situação do pedido mudou. Abra o pedido de novo.',
   not_found: 'Registro não encontrado.',

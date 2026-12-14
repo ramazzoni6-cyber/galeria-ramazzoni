@@ -106,7 +106,10 @@ export async function startMockUpstream(clock) {
       }
       return json(200, { id: u.id, factors: u.factors });
     }
-    if (url.pathname === '/auth/v1/logout') return json(204);
+    if (url.pathname === '/auth/v1/logout') {
+      for (const [k, v] of state.refreshTokens) if (v.userId === userId) state.refreshTokens.delete(k);
+      return json(204);
+    }
     if (url.pathname === '/rest/v1/user_roles') {
       const wanted = (url.searchParams.get('user_id') ?? '').replace('eq.', '');
       if (wanted !== userId) return json(200, []); // RLS: só a própria linha
@@ -173,7 +176,7 @@ export async function startApp({ env = {}, upstream, clock, logLines = [] }) {
     ...env,
   });
   const gotrue = createGoTrue({ supabaseUrl: config.supabaseUrl, publishableKey: config.publishableKey, timeoutMs: 2000 });
-  const sessions = new SessionStore({ idleMs: config.idleMs, maxMs: config.maxMs, now: clock.now });
+  const sessions = new SessionStore({ idleMs: config.idleMs, maxMs: config.maxMs, key: config.sessionKey, now: clock.now });
   const handler = createApp({ config, gotrue, sessions, now: clock.now, log: (e, f) => logLines.push({ e, ...f }) });
   const server = createServer(handler);
   const port = await listen(server);

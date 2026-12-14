@@ -1,5 +1,6 @@
 // Configuração do BFF. Lê SOMENTE variáveis de ambiente; nenhum segredo é fixado no código.
 // A fase 3 usa apenas a chave PUBLICÁVEL do Supabase (nunca a secret/service_role).
+import { createHash } from 'node:crypto';
 
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
@@ -68,8 +69,8 @@ export function loadConfig(env = process.env) {
     throw new Error('Com ADMIN_ORIGIN https, o cookie de sessão deve ser Secure.');
   }
 
-  // Loja que pode cotar frete (CORS). Várias origens separadas por vírgula.
-  const storeOrigins = String(env.STORE_ORIGIN ?? '').split(',').map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
+  // Loja que pode cotar frete (CORS). Várias origens separadas por vírgula; em produção, a loja publicada.
+  const storeOrigins = String(env.STORE_ORIGIN ?? (env.ADMIN_ENV === 'production' ? 'https://fancy-sound-d983.dherikjcamargo.workers.dev' : '')).split(',').map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
   // Correios: só liga com as três credenciais.
   const correios = env.CORREIOS_USER && env.CORREIOS_ACCESS_CODE && env.CORREIOS_POSTCARD
     ? Object.freeze({
@@ -78,7 +79,22 @@ export function loadConfig(env = process.env) {
     })
     : null;
 
+  // MeusCorreios (etiquetas): liga com token e cartão de postagem.
+  const meusCorreios = env.MEUSCORREIOS_TOKEN && /^\d{5,15}$/.test(env.MEUSCORREIOS_CARD ?? '')
+    ? Object.freeze({
+      url: (env.MEUSCORREIOS_URL || 'https://meuscorreios.app/rest').replace(/\/+$/, ''),
+      token: env.MEUSCORREIOS_TOKEN, card: Number(env.MEUSCORREIOS_CARD), sender: Number(env.MEUSCORREIOS_SENDER || 1),
+    })
+    : null;
+
+  // Chave que cifra a sessão no cookie para ela sobreviver a reinícios. Sem a chave, fica só na memória.
+  const secret = String(env.ADMIN_SESSION_SECRET ?? '');
+  if (secret && secret.length < 32) throw new Error('ADMIN_SESSION_SECRET precisa de 32 caracteres ou mais');
+  const sessionKey = secret ? createHash('sha256').update(secret).digest() : null;
+
   return Object.freeze({
+    sessionKey,
+    meusCorreios,
     storeOrigins: Object.freeze(storeOrigins),
     correios,
     host: env.ADMIN_API_HOST || '127.0.0.1',

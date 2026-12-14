@@ -11,6 +11,8 @@ import { registerOrderRoutes } from './orders.js';
 import { registerShippingRoutes } from './shipping.js';
 import { createCorreios } from './correios.js';
 import { registerPaymentRoutes } from './payments.js';
+import { registerLabelRoutes } from './labels.js';
+import { createMeusCorreios } from './meuscorreios.js';
 import { registerPublicationRoutes } from './publication.js';
 import { registerMediaRoutes } from './media.js';
 
@@ -49,19 +51,20 @@ function originAllowed(req, config) {
 
 export function createApp({ config, gotrue, log, now = Date.now, sessions, limiter, correios }) {
   const carrier = correios !== undefined ? correios : config.correios ? createCorreios(config.correios, { now }) : null;
-  const store = sessions ?? new SessionStore({ idleMs: config.idleMs, maxMs: config.maxMs, now });
+  const store = sessions ?? new SessionStore({ idleMs: config.idleMs, maxMs: config.maxMs, key: config.sessionKey, now });
   const rl = limiter ?? new RateLimiter({ now });
 
   const ok = (status, body, extra) => ({ status, body, headers: extra });
 
   function getSession(req) {
-    const id = parseCookies(req.headers.cookie)[config.cookieName];
-    const session = id ? store.get(id) : null;
+    const value = parseCookies(req.headers.cookie)[config.cookieName];
+    const session = value ? store.get(value) : null;
+    const id = session ? value.split('.')[0] : null;
     return session ? { id, session } : { id: null, session: null };
   }
 
   function cookieFor(id) {
-    return sessionCookie(config, id, config.maxMs);
+    return sessionCookie(config, store.cookieValue(id), config.maxMs);
   }
 
   function requireCsrf(req, session) {
@@ -93,7 +96,9 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
     })();
     try {
       await session.refreshing;
-    } catch {
+    } catch (e) {
+      // Supabase fora do ar não encerra a sessão; só a recusa do refresh token encerra.
+      if (e instanceof UpstreamError && (e.status === 0 || e.status >= 429)) throw upstreamToHttp(e);
       store.destroy(id);
       log('session_refresh_failed', { uid: shortHash(session.userId) });
       throw new HttpError(401, 'session_expired');
@@ -369,6 +374,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
       const { id, session } = getSession(req);
       if (session) {
         requireCsrf(req, session);
+        await ensureFresh(id, session).catch(() => {}); // sessão reaberta precisa de token para revogar
         await gotrue.logout(session.accessToken).catch(() => {});
         store.destroy(id);
         log('logout', { uid: shortHash(session.userId) });
@@ -388,7 +394,8 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
   registerMediaRoutes({ route, gotrue, ok, log, rl, config });
   registerPublicationRoutes({ route, gotrue, ok, log, rl, config });
   registerOperationsRoutes({ route, gotrue, ok, log });
-  registerOrderRoutes({ route, gotrue, ok, log });
+  registerOrderRoutes({ route, gotrue, ok, log, labelAvailable: Boolean(config.meusCorreios) });
+  registerLabelRoutes({ route, gotrue, ok, log, meusCorreios: config.meusCorreios ? createMeusCorreios(config.meusCorreios) : null });
   registerPaymentRoutes({ route, gotrue, ok, rl, config, clientIp });
   registerShippingRoutes({ route, gotrue, ok, log, rl, config, correios: carrier, clientIp });
 
@@ -433,6 +440,8 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
             throw new HttpError(403, 'forbidden');
           }
         } else await ensureFresh(id, session);
+        // Cookie atualizado: prazo de inatividade e refresh token novo sobrevivem a um reinício.
+        if (config.sessionKey) res.setHeader('Set-Cookie', cookieFor(id));
       }
 
       const out = await def.handler({ req, res, body, id, session, profile, params, query: new URL(req.url ?? '/', 'http://x').searchParams });

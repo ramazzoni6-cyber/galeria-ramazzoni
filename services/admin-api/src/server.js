@@ -19,7 +19,7 @@ const gotrue = createGoTrue({
   publishableKey: config.publishableKey,
   timeoutMs: config.upstreamTimeoutMs,
 });
-const sessions = new SessionStore({ idleMs: config.idleMs, maxMs: config.maxMs });
+const sessions = new SessionStore({ idleMs: config.idleMs, maxMs: config.maxMs, key: config.sessionKey });
 const handler = createApp({ config, gotrue, log, sessions });
 
 const server = createServer(handler);

@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [1.7.0] - 2026-12-14
+
+### Etiqueta e frete
+- Pedido no painel: "Gerar etiqueta" (pré-postagem no MeusCorreios, PDF e rastreio). Ainda não testado na API real.
+- Loja publicada: cálculo de frete por CEP ligado na sacola.
+
+### Login
+- Com `ADMIN_SESSION_SECRET` no servidor, o login continua depois de atualizações e reinícios (cookie cifrado; prazos de 30 min parado e 8 h seguem valendo).
+
 ## [1.6.0] - 2026-12-14
 
 ### Formas de pagamento
