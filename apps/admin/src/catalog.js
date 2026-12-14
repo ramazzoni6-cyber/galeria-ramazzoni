@@ -79,17 +79,27 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
 
   async function list() {
     const error = el('p', { class: 'error', role: 'alert' });
+    const status = el('p', { class: 'muted', role: 'status', text: 'Carregando produtos… (a primeira vez pode levar até 1 minuto)' });
     const ul = el('ul', { class: 'items' });
+    const retry = button('Tentar de novo', list, { class: 'secondary' });
+    retry.hidden = true;
     current = 'Produtos';
-    frame(header('Produtos'), error, ul, createForm(error));
-    const res = await api('GET', '/api/admin/products');
-    if (guard(res)) return;
-    if (!res.ok) { error.textContent = messageFor(res); return; }
-    if (!res.data.products.length) ul.append(el('li', { class: 'muted', text: 'Nenhum produto ainda.' }));
-    for (const p of res.data.products) {
-      const open = el('button', { type: 'button', class: 'secondary', text: 'Abrir' });
-      open.addEventListener('click', () => detail(p.id));
-      ul.append(el('li', {}, el('span', { text: `${p.name ?? '(sem nome)'} · ${p.slug} · ${STATUS[p.status] ?? p.status}` }), open));
+    frame(header('Produtos'), error, el('h3', { text: 'Produtos cadastrados' }), status, retry, ul, createForm(error));
+    const res = await api('GET', '/api/admin/products').catch(() => null);
+    if (res && guard(res)) return;
+    if (!res?.ok) {
+      status.textContent = '';
+      error.textContent = res ? messageFor(res) : MESSAGES.upstream_unavailable;
+      retry.hidden = false;
+      return;
+    }
+    const { products } = res.data;
+    status.textContent = products.length
+      ? `${products.length} produto(s).`
+      : 'Nenhum produto cadastrado ainda. As peças que aparecem na loja são uma vitrine de demonstração e não estão no banco de dados.';
+    for (const p of products) {
+      ul.append(el('li', {}, el('span', { text: `${p.name ?? '(sem nome)'} · ${p.slug} · ${STATUS[p.status] ?? p.status}` }),
+        button('Abrir', () => detail(p.id), { class: 'secondary' })));
     }
   }
 
