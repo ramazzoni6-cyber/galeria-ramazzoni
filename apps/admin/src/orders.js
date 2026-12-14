@@ -76,6 +76,9 @@ export function customersView(ctx) {
 }
 
 // ---- pedidos ------------------------------------------------------------------------------------
+const paymentOptions = (methods = []) => [el('option', { value: '', text: '— não informado —' }),
+  ...methods.filter((m) => m.active).map((m) => el('option', { value: m.id, text: m.name }))];
+
 export function ordersView(ctx) {
   const box = el('div', {});
   const filters = { status: '', from: '', to: '' };
@@ -103,8 +106,9 @@ export function ordersView(ctx) {
   }
 
   async function newScreen() {
-    const [cu, pr] = await Promise.all([call(ctx, 'GET', '/api/admin/customers'), call(ctx, 'GET', '/api/admin/products')]);
+    const [cu, pr, pay] = await Promise.all([call(ctx, 'GET', '/api/admin/customers'), call(ctx, 'GET', '/api/admin/products'), call(ctx, 'GET', '/api/admin/payments/methods')]);
     if (!cu || !pr) return;
+    const payment = field('Forma de pagamento', 'select', {}, ...paymentOptions(pay?.data.methods));
     const items = [];
     const itemList = el('ul', { class: 'items' });
     const customer = field('Cliente', 'select', {});
@@ -174,24 +178,31 @@ export function ordersView(ctx) {
         items: items.map(({ variantId, quantity, unitPriceCents }) => ({ variantId, quantity, unitPriceCents })),
         shippingCents: ship ?? 0, shippingAddress: address.input.value, notes: notes.input.value,
       });
-      if (res) detailScreen(res.data.id);
+      if (!res) return;
+      // O pedido já existe; se só o pagamento falhar, o erro aparece e dá para escolher de novo no pedido.
+      if (payment.input.value) await call(ctx, 'PUT', `/api/admin/orders/${res.data.id}/payment`, { methodId: payment.input.value });
+      detailScreen(res.data.id);
     }));
     refresh();
     box.replaceChildren(el('div', { class: 'row' }, button('Voltar', listScreen, 'secondary')),
       el('div', { class: 'card' }, el('h3', { text: 'Novo pedido' }), ...customer.nodes, addCustomer, newCustomer, ...channel.nodes),
       el('div', { class: 'card' }, el('h3', { text: 'Itens' }), ...product.nodes, ...variant.nodes, ...qty.nodes, ...price.nodes, add, itemList),
-      el('div', { class: 'card' }, el('h3', { text: 'Entrega' }), quoteBox, ...shipping.nodes, ...address.nodes, ...notes.nodes, total,
+      el('div', { class: 'card' }, el('h3', { text: 'Pagamento e entrega' }), ...payment.nodes, quoteBox, ...shipping.nodes, ...address.nodes, ...notes.nodes, total,
         el('p', { class: 'muted', text: 'Ao registrar, as peças saem do estoque.' }), save));
   }
 
   async function detailScreen(id) {
-    const res = await call(ctx, 'GET', `/api/admin/orders/${encodeURIComponent(id)}`);
+    const [res, pay] = await Promise.all([call(ctx, 'GET', `/api/admin/orders/${encodeURIComponent(id)}`), call(ctx, 'GET', '/api/admin/payments/methods')]);
     if (!res) return;
     const { order, customer, items, history } = res.data;
     const tracking = field('Código de rastreio', 'input', { maxlength: '30' });
     tracking.input.value = order.trackingCode ?? '';
     const saveTracking = button('Salvar rastreio', () => once(saveTracking, async () => {
       if (await call(ctx, 'PUT', `/api/admin/orders/${order.id}/tracking`, { trackingCode: tracking.input.value.trim() })) detailScreen(id);
+    }), 'secondary');
+    const payment = field('Trocar a forma de pagamento', 'select', {}, ...paymentOptions(pay?.data.methods));
+    const savePayment = button('Salvar pagamento', () => once(savePayment, async () => {
+      if (await call(ctx, 'PUT', `/api/admin/orders/${order.id}/payment`, { methodId: payment.input.value || null })) detailScreen(id);
     }), 'secondary');
     const actions = el('div', { class: 'row' }, ...NEXT[order.status].map((status) => {
       const b = button(status === 'cancelled' ? 'Cancelar pedido' : `Marcar como ${STATUS[status].toLowerCase()}`, () => once(b, async () => {
@@ -215,6 +226,7 @@ export function ordersView(ctx) {
           el('strong', { text: brl(i.unitPriceCents * i.quantity) })))),
         el('p', { text: `Produtos ${brl(order.subtotalCents)} · Frete ${brl(order.shippingCents)} · Total ${brl(order.totalCents)}` }),
         actions),
+      el('div', { class: 'card' }, el('p', { text: `Pagamento: ${order.paymentMethod ?? 'não informado'}` }), ...payment.nodes, savePayment),
       el('div', { class: 'card' }, ...tracking.nodes, saveTracking,
         ...(order.trackingCode ? [el('p', {}, el('a', { href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Abrir o rastreamento dos Correios' }))] : [])),
       el('div', { class: 'card' }, el('h3', { text: 'Histórico' }),
@@ -252,8 +264,8 @@ export function reportsView(ctx) {
     if (!res) return;
     if (res.data.truncated) { ctx.error.textContent = 'Há mais de 500 pedidos no período. Reduza o intervalo para exportar tudo.'; return; }
     const money = (c) => (c / 100).toFixed(2).replace('.', ',');
-    const rows = [['Pedido', 'Data', 'Cliente', 'Situação', 'Origem', 'Produtos', 'Frete', 'Total', 'Rastreio'],
-      ...res.data.orders.map((o) => [o.number, when(o.createdAt), o.customerName, STATUS[o.status], CHANNEL[o.channel], money(o.subtotalCents), money(o.shippingCents), money(o.totalCents), o.trackingCode])];
+    const rows = [['Pedido', 'Data', 'Cliente', 'Situação', 'Origem', 'Produtos', 'Frete', 'Total', 'Rastreio', 'Pagamento'],
+      ...res.data.orders.map((o) => [o.number, when(o.createdAt), o.customerName, STATUS[o.status], CHANNEL[o.channel], money(o.subtotalCents), money(o.shippingCents), money(o.totalCents), o.trackingCode, o.paymentMethod])];
     const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }));
     const a = el('a', { href: url, download: `pedidos-${from.input.value}-a-${to.input.value}.csv` });
     a.click();

@@ -2,6 +2,7 @@ import { api } from './api.js';
 import { mediaSection } from './media.js';
 import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
+import { paymentsView } from './payments.js';
 import { productsView } from './products.js';
 import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
@@ -38,7 +39,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   const groups = () => [
     ['Catálogo', [['Produtos', list], ['Estações', stations]]],
     ...(isAdmin ? [
-      ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Envio', shipping]]],
+      ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Envio', shipping], ['Pagamento', payments]]],
       ['Sistema', [['Usuários', users], ['Auditoria', audit]]],
     ] : []),
   ];
@@ -71,6 +72,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     frame(header(title), error, ...view({ error, guard, isAdmin, reload }));
   };
   function orders() { section('Pedidos', ordersView, orders); }
+  function payments() { section('Pagamento', paymentsView, payments); }
   function shipping() { section('Envio', shippingView, shipping); }
   function customers() { section('Clientes', customersView, customers); }
   function reports() { section('Relatórios', reportsView, reports); }

@@ -53,7 +53,7 @@ const customer = (r) => r && ({ id: r.id, name: r.name, email: r.email, phone: r
 const order = (r) => ({
   id: r.id, number: r.number, status: r.status, channel: r.channel, subtotalCents: r.subtotal_cents,
   shippingCents: r.shipping_cents, totalCents: r.total_cents, trackingCode: r.tracking_code, createdAt: r.created_at,
-  customerId: r.customer_id, customerName: r.customers?.name ?? null,
+  customerId: r.customer_id, customerName: r.customers?.name ?? null, paymentMethod: r.payment_method ?? null,
 });
 
 export function registerOrderRoutes({ route, gotrue, ok, log }) {
@@ -112,7 +112,7 @@ export function registerOrderRoutes({ route, gotrue, ok, log }) {
   });
 
   // ---- pedidos ------------------------------------------------------------------------------------
-  const ORDER_COLS = 'id,number,status,channel,subtotal_cents,shipping_cents,total_cents,tracking_code,created_at,customer_id,customers(name)';
+  const ORDER_COLS = 'id,number,status,channel,subtotal_cents,shipping_cents,total_cents,tracking_code,created_at,customer_id,payment_method,customers(name)';
 
   def('GET', '/api/admin/orders', {
     handler: async ({ session, query }) => {

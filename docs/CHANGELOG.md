@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [1.6.0] - 2026-12-14
+
+### Formas de pagamento
+- Painel: tela "Pagamento" (Pix, cartão, dinheiro, transferência, link, outro; parcelas; instruções só para a equipe).
+- Pedidos registram a forma escolhida; relatório CSV inclui a coluna.
+- Loja: a sacola lista as formas aceitas (só com o servidor ligado ao build, PRODUCAO §15).
+- Nenhuma cobrança pelo site: gateway ainda não definido.
+
 ## [1.5.0] - 2026-12-14
 
 ### Painel

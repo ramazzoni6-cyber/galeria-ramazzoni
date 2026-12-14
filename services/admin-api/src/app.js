@@ -10,6 +10,7 @@ import { registerOperationsRoutes } from './operations.js';
 import { registerOrderRoutes } from './orders.js';
 import { registerShippingRoutes } from './shipping.js';
 import { createCorreios } from './correios.js';
+import { registerPaymentRoutes } from './payments.js';
 import { registerPublicationRoutes } from './publication.js';
 import { registerMediaRoutes } from './media.js';
 
@@ -388,6 +389,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
   registerPublicationRoutes({ route, gotrue, ok, log, rl, config });
   registerOperationsRoutes({ route, gotrue, ok, log });
   registerOrderRoutes({ route, gotrue, ok, log });
+  registerPaymentRoutes({ route, gotrue, ok, rl, config, clientIp });
   registerShippingRoutes({ route, gotrue, ok, log, rl, config, correios: carrier, clientIp });
 
   // ------------------------------------------------------------------ despacho
