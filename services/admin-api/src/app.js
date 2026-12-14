@@ -7,6 +7,7 @@ import { RateLimiter } from './ratelimit.js';
 import { shortHash } from './log.js';
 import { registerCatalogRoutes } from './catalog.js';
 import { registerOperationsRoutes } from './operations.js';
+import { registerOrderRoutes } from './orders.js';
 import { registerPublicationRoutes } from './publication.js';
 import { registerMediaRoutes } from './media.js';
 
@@ -303,6 +304,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
   registerMediaRoutes({ route, gotrue, ok, log, rl, config });
   registerPublicationRoutes({ route, gotrue, ok, log, rl, config });
   registerOperationsRoutes({ route, gotrue, ok, log });
+  registerOrderRoutes({ route, gotrue, ok, log });
 
   // ------------------------------------------------------------------ despacho
   return async function handle(req, res) {

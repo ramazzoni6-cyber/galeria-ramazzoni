@@ -2,6 +2,14 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [1.1.0] - 2026-12-14
+
+### Fase 10 — pedidos, clientes e relatórios (somente administrador)
+- Banco: clientes, pedidos, itens (fotografia do produto) e histórico; RLS só para administrador com MFA; escrita apenas por RPC auditada; estoque baixado no pedido e devolvido no cancelamento antes do envio.
+- Servidor: rotas de clientes, pedidos, situação, rastreio e relatório por período (horário de São Paulo).
+- Painel: telas Pedidos, Clientes e Relatórios, com exportação CSV protegida contra fórmulas.
+- Testes: pgTAP 205, servidor 86, loja 16; e2e-orders 16/16.
+
 ## [1.0.0-rc.1] - 2026-12-08
 
 ### Fase 9 — preparação de produção (NADA foi publicado)

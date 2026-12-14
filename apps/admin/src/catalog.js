@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { mediaSection } from './media.js';
 import { auditView, stationsView, usersView } from './operations.js';
+import { customersView, ordersView, reportsView } from './orders.js';
 import { publicationSection } from './publication.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
@@ -31,7 +32,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     return false;
   };
   const nav = () => {
-    const items = [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Usuários', users], ['Auditoria', audit]] : [])];
+    const items = [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Usuários', users], ['Auditoria', audit]] : [])];
     return el('nav', { class: 'row', 'aria-label': 'Seções' }, ...items.map(([label, fn]) => {
       const b = el('button', { type: 'button', class: 'secondary', text: label });
       b.addEventListener('click', fn);
@@ -49,6 +50,9 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     const error = el('p', { class: 'error', role: 'alert' });
     frame(header(title), nav(), error, ...view({ error, guard, isAdmin, reload }));
   };
+  function orders() { section('Pedidos', ordersView, orders); }
+  function customers() { section('Clientes', customersView, customers); }
+  function reports() { section('Relatórios', reportsView, reports); }
   function stations() { section('Estações da galeria', stationsView, stations); }
   function users() { section('Usuários', usersView, users); }
   function audit() { section('Auditoria', auditView, audit); }

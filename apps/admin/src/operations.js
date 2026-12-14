@@ -10,6 +10,7 @@ const ACTION = {
   return_revision_to_draft: 'Devolveu a rascunho', set_exhibition: 'Configurou estação', set_user_role: 'Alterou perfil de usuário',
   publish_image: 'Publicou foto', unpublish_image: 'Despublicou foto', set_variant_price: 'Alterou preço',
   set_variant_availability: 'Alterou disponibilidade', adjust_stock: 'Ajustou estoque',
+  save_customer: 'Salvou cliente', create_order: 'Registrou pedido', set_order_status: 'Mudou situação de pedido', set_order_tracking: 'Informou rastreio',
 };
 const when = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('pt-BR'); };
 
