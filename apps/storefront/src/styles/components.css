@@ -844,3 +844,18 @@
   font-size: 16px;
 }
 .shipping-result { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+
+/* Pagamento pelo site (Mercado Pago) */
+.checkout-box { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-gold-muted); }
+.checkout-title { margin: 0; font-size: 1rem; }
+.checkout-select {
+  min-height: var(--touch-min);
+  padding: 8px 12px;
+  background: var(--color-black);
+  color: var(--color-offwhite);
+  border: 1px solid var(--color-gold-muted);
+  font: inherit;
+  font-size: 16px;
+}
+.checkout-total { margin: 0; font-weight: 600; }
+.checkout-status { margin: 0; min-height: 1.4em; color: var(--color-beige); }

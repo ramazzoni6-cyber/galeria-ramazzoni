@@ -54,7 +54,7 @@ const customer = (r) => r && ({ id: r.id, name: r.name, email: r.email, phone: r
 const order = (r) => ({
   id: r.id, number: r.number, status: r.status, channel: r.channel, subtotalCents: r.subtotal_cents,
   shippingCents: r.shipping_cents, totalCents: r.total_cents, trackingCode: r.tracking_code, createdAt: r.created_at,
-  customerId: r.customer_id, customerName: r.customers?.name ?? null, paymentMethod: r.payment_method ?? null,
+  customerId: r.customer_id, customerName: r.customers?.name ?? null, paymentMethod: r.payment_method ?? null, paymentStatus: r.payment_status ?? 'none', paidAt: r.paid_at ?? null,
 });
 
 // Caixa sugerida para a etiqueta, se todas as peças tiverem peso e medidas cadastrados.
@@ -122,7 +122,7 @@ export function registerOrderRoutes({ route, gotrue, ok, log, labelAvailable = f
   });
 
   // ---- pedidos ------------------------------------------------------------------------------------
-  const ORDER_COLS = 'id,number,status,channel,subtotal_cents,shipping_cents,total_cents,tracking_code,created_at,customer_id,payment_method,customers(name)';
+  const ORDER_COLS = 'id,number,status,channel,subtotal_cents,shipping_cents,total_cents,tracking_code,created_at,customer_id,payment_method,payment_status,paid_at,customers(name)';
 
   def('GET', '/api/admin/orders', {
     handler: async ({ session, query }) => {

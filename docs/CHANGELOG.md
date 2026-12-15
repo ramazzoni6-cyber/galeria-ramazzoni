@@ -2,6 +2,13 @@
 
 Todas as mudanças relevantes deste projeto são documentadas neste arquivo.
 
+## [1.8.0] - 2026-12-15
+
+### Compra na loja com Mercado Pago (Fases 13 e 14)
+- Cliente logado escolhe endereço e envio (frete fixo ou retirada) e paga na página do Mercado Pago; preço, estoque e frete são conferidos no banco.
+- Pedido nasce "aguardando pagamento" e vira "pago" quando o Mercado Pago avisa e a API confirma valor e pedido. Pagamento não concluído em 7 h cancela o pedido e devolve o estoque.
+- Desligado até as credenciais existirem no servidor. Frete PAC/SEDEX ainda não entra no pagamento pelo site.
+
 ## [1.7.0] - 2026-12-14
 
 ### Etiqueta e frete

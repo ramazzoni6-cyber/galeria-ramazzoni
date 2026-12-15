@@ -87,6 +87,15 @@ export function loadConfig(env = process.env) {
     })
     : null;
 
+  // Mercado Pago (compra na loja): liga só com o access token, o segredo do aviso (webhook) e a chave que
+  // autoriza a confirmação no banco (a mesma gravada com private.set_gateway_key).
+  const mercadoPago = env.MP_ACCESS_TOKEN && env.MP_WEBHOOK_SECRET && String(env.PAYMENT_DB_KEY ?? '').length >= 32
+    ? Object.freeze({
+      apiUrl: new URL(env.MP_API_URL || 'https://api.mercadopago.com').origin, accessToken: env.MP_ACCESS_TOKEN, webhookSecret: env.MP_WEBHOOK_SECRET, dbKey: env.PAYMENT_DB_KEY,
+      publicApiUrl: new URL(env.PUBLIC_API_URL || (env.ADMIN_ENV === 'production' ? 'https://galeria-ramazzoni.onrender.com' : 'http://127.0.0.1:3001')).origin,
+    })
+    : null;
+
   // Chave que cifra a sessão no cookie para ela sobreviver a reinícios. Sem a chave, fica só na memória.
   const secret = String(env.ADMIN_SESSION_SECRET ?? '');
   if (secret && secret.length < 32) throw new Error('ADMIN_SESSION_SECRET precisa de 32 caracteres ou mais');
@@ -94,6 +103,7 @@ export function loadConfig(env = process.env) {
 
   return Object.freeze({
     sessionKey,
+    mercadoPago,
     meusCorreios,
     storeOrigins: Object.freeze(storeOrigins),
     correios,
@@ -120,6 +130,8 @@ export function loadConfig(env = process.env) {
       mfaPerUser: integer(env, 'ADMIN_RL_MFA_USER', 10),
       uploadPerUser: integer(env, 'ADMIN_RL_UPLOAD_USER', 60),
       quotePerClient: integer(env, 'ADMIN_RL_QUOTE', 30),
+      checkoutPerClient: integer(env, 'ADMIN_RL_CHECKOUT', 20),
+      webhookPerClient: integer(env, 'ADMIN_RL_WEBHOOK', 300),
       publishPerUser: integer(env, 'ADMIN_RL_PUBLISH_USER', 60),
     }),
   });

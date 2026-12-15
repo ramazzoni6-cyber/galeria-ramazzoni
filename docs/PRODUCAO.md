@@ -138,3 +138,14 @@ Se der "sem confirmação", conferir no MeusCorreios antes de tentar de novo. A 
 ## 17. Manter o login depois de atualizações (🔒 feito por uma pessoa)
 Render → Environment → Add: `ADMIN_SESSION_SECRET` usando o botão **Generate** (32+ caracteres) → Save. Não anotar nem enviar o valor.
 Trocar ou apagar a chave desconecta todos. Sem ela, cada reinício do servidor pede login de novo.
+
+## 18. Ativar o pagamento pelo site (Mercado Pago) (🔒 feito por uma pessoa)
+Pré-requisitos: variáveis de build da loja no Cloudflare (seção 12, item 5: sem elas a conta do cliente e o pagamento não aparecem); produtos **publicados** no painel com preço e estoque; em **Envio**, pelo menos um método de frete fixo ou retirada; conta de cliente funcionando na loja.
+1. Mercado Pago → Seu negócio → Configurações → Credenciais (ou developers: Suas integrações → Criar aplicação → Checkout Pro). Para ensaio, use as credenciais de **teste** e um usuário comprador de teste.
+2. Render → Environment: `MP_ACCESS_TOKEN` = Access Token da aplicação (teste: começa com `TEST-`; produção: `APP_USR-`).
+3. Na aplicação → Webhooks: URL `https://galeria-ramazzoni.onrender.com/api/checkout/webhook`, evento **Pagamentos**. Copie a **assinatura secreta** para `MP_WEBHOOK_SECRET` no Render.
+4. `PAYMENT_DB_KEY` no Render com **Generate** (32+ caracteres). Depois, no SQL Editor do Supabase, rode (com o MESMO valor, entre `$$`): `select private.set_gateway_key($$VALOR$$);`
+5. Salvar no Render (ele reinicia). Conferir: `/api/checkout/config` deve responder `{"enabled":true}`.
+6. Ensaio completo com comprador de teste: sacola → pagar → voltar à loja → pedido "Pago" no painel. Só então trocar para as credenciais de produção.
+
+Pedidos da loja sem pagamento em 7 h são cancelados sozinhos (o estoque volta). Se um pagamento chegar depois do cancelamento, o histórico do pedido avisa para conferir e devolver o valor no Mercado Pago. Reembolsos e estornos são feitos no Mercado Pago.

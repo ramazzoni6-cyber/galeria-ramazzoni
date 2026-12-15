@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { isPaymentUrl, loadCheckoutConfig, startCheckout } from '../../src/ui/Checkout.js';
+
+const reply = (status, json) => async () => ({ ok: status < 300, status, json: async () => json });
+
+test('só abre páginas de pagamento https do Mercado Pago', () => {
+  assert.equal(isPaymentUrl('https://www.mercadopago.com.br/checkout/v1/redirect?pref=1'), true);
+  assert.equal(isPaymentUrl('https://sandbox.mercadopago.com/x'), true);
+  for (const v of ['http://www.mercadopago.com.br/x', 'https://mercadopago.com.br.evil.invalid/x', 'https://evil.invalid/mercadopago.com', 'javascript:alert(1)', '', null, undefined]) {
+    assert.equal(isPaymentUrl(v), false, String(v));
+  }
+});
+
+test('configuração: desligado por padrão e em qualquer falha', async () => {
+  assert.equal(await loadCheckoutConfig('https://api.invalid', reply(200, { enabled: true })), true);
+  assert.equal(await loadCheckoutConfig('https://api.invalid', reply(200, { enabled: false })), false);
+  assert.equal(await loadCheckoutConfig('https://api.invalid', reply(500, {})), false);
+  assert.equal(await loadCheckoutConfig('https://api.invalid', async () => { throw new Error('rede'); }), false);
+});
+
+test('iniciar compra: manda token e itens (sem preço) e devolve o link', async () => {
+  let sent;
+  const fetchImpl = async (url, o) => { sent = { url, o }; return { ok: true, status: 201, json: async () => ({ url: 'https://www.mercadopago.com.br/pay', number: 3 }) }; };
+  const out = await startCheckout('https://api.invalid', 'TOKEN', { items: [{ sku: 'A-1', quantity: 2 }], methodId: 'm', addressId: 'a' }, fetchImpl);
+  assert.equal(out.url, 'https://www.mercadopago.com.br/pay');
+  assert.equal(sent.url, 'https://api.invalid/api/checkout/start');
+  assert.equal(sent.o.headers.Authorization, 'Bearer TOKEN');
+  assert.deepEqual(Object.keys(JSON.parse(sent.o.body).items[0]), ['sku', 'quantity']);
+});
+
+test('iniciar compra: erro do servidor mantém o código e link estranho é recusado', async () => {
+  await assert.rejects(() => startCheckout('https://api.invalid', 't', {}, reply(409, { error: 'insufficient_stock' })), { code: 'insufficient_stock' });
+  await assert.rejects(() => startCheckout('https://api.invalid', 't', {}, reply(201, { url: 'https://evil.invalid/pay' })), { code: 'gateway_unavailable' });
+});

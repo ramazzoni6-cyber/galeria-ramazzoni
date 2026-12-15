@@ -11,6 +11,8 @@ import { registerOrderRoutes } from './orders.js';
 import { registerShippingRoutes } from './shipping.js';
 import { createCorreios } from './correios.js';
 import { registerPaymentRoutes } from './payments.js';
+import { registerCheckoutRoutes } from './checkout.js';
+import { createMercadoPago } from './mercadopago.js';
 import { registerLabelRoutes } from './labels.js';
 import { createMeusCorreios } from './meuscorreios.js';
 import { registerPublicationRoutes } from './publication.js';
@@ -397,6 +399,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
   registerOrderRoutes({ route, gotrue, ok, log, labelAvailable: Boolean(config.meusCorreios) });
   registerLabelRoutes({ route, gotrue, ok, log, meusCorreios: config.meusCorreios ? createMeusCorreios(config.meusCorreios) : null });
   registerPaymentRoutes({ route, gotrue, ok, rl, config, clientIp });
+  registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, clientIp, mercadoPago: config.mercadoPago ? createMercadoPago(config.mercadoPago) : null });
   registerShippingRoutes({ route, gotrue, ok, log, rl, config, correios: carrier, clientIp });
 
   // ------------------------------------------------------------------ despacho
@@ -411,7 +414,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
         res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
         res.setHeader('Vary', 'Origin');
         if (method === 'OPTIONS') {
-          res.writeHead(204, { 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '600' });
+          res.writeHead(204, { 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '600' });
           res.end();
           return;
         }
@@ -423,7 +426,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
       }
       const { def, params } = matched;
 
-      if (!SAFE_METHODS.has(method) && !(def.public ? fromStore : originAllowed(req, config))) throw new HttpError(403, 'origin_not_allowed');
+      if (!SAFE_METHODS.has(method) && !(def.webhook || (def.public ? fromStore : originAllowed(req, config)))) throw new HttpError(403, 'origin_not_allowed');
       const body = def.body ? await readJsonBody(req) : undefined;
 
       let id = null;

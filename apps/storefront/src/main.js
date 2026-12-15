@@ -171,6 +171,24 @@ class RamazzoniGalleryApp {
     }, 0);
   }
 
+  // Volta do Mercado Pago (?pedido=N&pagamento=ok|pendente|falhou). O endereço é limpo na hora.
+  handlePaymentReturn() {
+    const params = new URLSearchParams(window.location.search);
+    const number = params.get('pedido');
+    const state = params.get('pagamento');
+    if (!/^\d{1,12}$/.test(number ?? '') || !['ok', 'pendente', 'falhou'].includes(state) || !this.accountPanel) return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+    const text = {
+      ok: `Pagamento do pedido #${number} recebido. A confirmação pode levar alguns instantes: acompanhe aqui.`,
+      pendente: `Pedido #${number} aguardando a confirmação do pagamento. Acompanhe aqui.`,
+      falhou: `O pagamento do pedido #${number} não foi concluído. Você pode tentar de novo pela sacola.`,
+    }[state];
+    if (state === 'ok') this.bagStore.clear();
+    window.setTimeout(() => {
+      this.accountPanel.open(() => this.accountPanel.showHome().then(() => this.accountPanel.say(text)));
+    }, 0);
+  }
+
   isCameraInteractionLocked() {
     const detailsOpen = this.productDetails?.isOpen() || false;
     const bagOpen = this.isShopDialogOpen() || false;
@@ -297,6 +315,8 @@ class RamazzoniGalleryApp {
     this.shoppingBag = new ShoppingBag({
       container: this.bagRoot,
       bagStore: this.bagStore,
+      account: this.accountPanel?.service ?? null,
+      onSignIn: () => { this.shoppingBag.close(); this.accountPanel.open(); },
       onAnnounce: (msg) => this.announce(msg),
       onOpenStateChange: (opened) => {
         this.syncModalBodyLock();
@@ -307,6 +327,8 @@ class RamazzoniGalleryApp {
         }
       },
     });
+
+    this.handlePaymentReturn();
 
     this.productCard = new ProductCard({
       container: this.desktopCardRoot,

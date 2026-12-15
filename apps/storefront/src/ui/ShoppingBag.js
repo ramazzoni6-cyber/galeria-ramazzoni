@@ -1,6 +1,7 @@
 import { BRAND_INFO } from '../data/products.js';
 import { buildWhatsAppCheckoutUrl, formatCentsToBRL } from '../utils/Formatters.js';
 
+import { Checkout } from './Checkout.js';
 import { PaymentInfo } from './PaymentInfo.js';
 import { ShippingQuote, shippingApiUrl } from './ShippingQuote.js';
 
@@ -10,6 +11,8 @@ export class ShoppingBag {
     bagStore,
     onOpenStateChange,
     onAnnounce,
+    account = null,
+    onSignIn = null,
   }) {
     this.container = container;
     this.bagStore = bagStore;
@@ -21,6 +24,9 @@ export class ShoppingBag {
     const api = shippingApiUrl(import.meta.env?.VITE_SHIPPING_API_URL);
     this.shipping = api ? new ShippingQuote(api) : null;
     this.payment = api ? new PaymentInfo(api) : null;
+    // Pagamento pelo site: só liga se o servidor informar que o Mercado Pago está ativo.
+    this.checkout = api && account ? new Checkout({ apiUrl: api, account, onSignIn }) : null;
+    this.checkout?.init().then((on) => { if (on && this.opened) this.render(false); });
 
     this.unsubscribe = this.bagStore.subscribe(() => {
       if (this.opened) {
@@ -217,6 +223,9 @@ export class ShoppingBag {
     subtotalRow.append(subtotalLabel, subtotalValue);
     footer.appendChild(subtotalRow);
     if (this.payment && snapshot.items.length) footer.appendChild(this.payment.render());
+
+    const paySection = this.checkout?.render(snapshot.items);
+    if (paySection) footer.appendChild(paySection);
 
     const checkoutData = buildWhatsAppCheckoutUrl(
       snapshot.items,

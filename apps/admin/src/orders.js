@@ -227,7 +227,7 @@ export function ordersView(ctx) {
           el('strong', { text: brl(i.unitPriceCents * i.quantity) })))),
         el('p', { text: `Produtos ${brl(order.subtotalCents)} · Frete ${brl(order.shippingCents)} · Total ${brl(order.totalCents)}` }),
         actions),
-      el('div', { class: 'card' }, el('p', { text: `Pagamento: ${order.paymentMethod ?? 'não informado'}` }), ...payment.nodes, savePayment),
+      el('div', { class: 'card' }, el('p', { text: `Pagamento: ${order.paymentMethod ?? 'não informado'}${order.paymentStatus === 'approved' ? ` · APROVADO em ${when(order.paidAt)}` : order.paymentStatus === 'pending' ? ' · aguardando pagamento no Mercado Pago' : ''}` }), ...payment.nodes, savePayment),
       labelCard(ctx, res.data, () => detailScreen(id)),
       el('div', { class: 'card' }, ...tracking.nodes, saveTracking,
         ...(order.trackingCode ? [el('p', {}, el('a', { href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Abrir o rastreamento dos Correios' }))] : [])),

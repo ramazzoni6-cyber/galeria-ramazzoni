@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
+import { afterEach, test } from 'node:test';
+import { createClock, startApp, startMockUpstream } from './helpers.js';
+import { createMercadoPago } from '../src/mercadopago.js';
+
+const open = [];
+afterEach(async () => { while (open.length) await open.pop().close(); });
+const STORE = 'https://loja.example.invalid';
+const KEY = 'k'.repeat(40);
+const WH = 'segredo-webhook';
+const ORDER = { id: '11111111-1111-4111-8111-111111111111', number: 7, subtotalCents: 20000, shippingCents: 1500, totalCents: 21500, items: [{ title: 'Camiseta · Preto · P', quantity: 2, unitPriceCents: 10000 }] };
+
+function listen(handler) {
+  return new Promise((resolve) => {
+    const server = createServer(handler);
+    server.listen(0, '127.0.0.1', () => resolve({ url: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) }));
+  });
+}
+
+async function setup({ mp = true, payment = { id: 55, status: 'approved', external_reference: ORDER.id, transaction_amount: 215 }, rpcs = {} } = {}) {
+  const calls = [];
+  const gateway = await listen((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c)).on('end', () => {
+      calls.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: chunks.length ? JSON.parse(Buffer.concat(chunks)) : null });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(req.url.startsWith('/checkout') ? { init_point: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref=abc', sandbox_init_point: 'https://sandbox.mercadopago.com.br/x' } : payment));
+    });
+  });
+  const clock = createClock();
+  const up = await startMockUpstream(clock);
+  const replies = {
+    store_checkout_create: { status: 200, data: ORDER },
+    store_checkout_cancel: { status: 204, data: null },
+    gateway_expire_pending: { status: 200, data: 0 },
+    gateway_confirm_payment: { status: 200, data: 'paid' },
+    ...rpcs,
+  };
+  up.restReply = (e) => replies[e.path.replace('rpc/', '')] ?? { status: 404, data: null };
+  const env = { STORE_ORIGIN: STORE, ...(mp ? { MP_ACCESS_TOKEN: 'APP_USR-teste', MP_WEBHOOK_SECRET: WH, PAYMENT_DB_KEY: KEY, MP_API_URL: gateway.url } : {}) };
+  const app = await startApp({ env, upstream: up, clock });
+  open.push(gateway, up, app);
+  const rpc = (name) => up.rest.filter((r) => r.path === `rpc/${name}`);
+  return { app, up, calls, rpc };
+}
+const AUTH = { Authorization: `Bearer ${'t'.repeat(40)}` };
+const BODY = { items: [{ sku: 'CAM-P', quantity: 2 }], methodId: '22222222-2222-4222-8222-222222222222', addressId: '33333333-3333-4333-8333-333333333333' };
+const sign = (id, rid = 'r1', ts = '100') => `ts=${ts},v1=${createHmac('sha256', WH).update(`id:${id};request-id:${rid};ts:${ts};`).digest('hex')}`;
+const hook = (app, id, headers = {}) => app.call('POST', `/api/checkout/webhook?data.id=${id}&type=payment`, { origin: null, body: { type: 'payment', data: { id } }, headers: { 'x-request-id': 'r1', 'x-signature': sign(id), ...headers } });
+
+test('sem credenciais do Mercado Pago a compra fica desligada', async () => {
+  const { app } = await setup({ mp: false });
+  const cfg = await app.call('GET', '/api/checkout/config', { origin: STORE });
+  assert.deepEqual(cfg.json, { enabled: false });
+  const start = await app.call('POST', '/api/checkout/start', { origin: STORE, body: {}, headers: { Authorization: 'Bearer x'.repeat(10) } });
+  assert.equal(start.status, 404);
+});
+
+test('cliente do Mercado Pago: preferência, consulta e assinatura', async () => {
+  const calls = [];
+  const fetchImpl = async (url, o) => {
+    calls.push({ url, o });
+    return { ok: true, status: 200, json: async () => (url.includes('/checkout/') ? { init_point: 'https://mp.example/pay', sandbox_init_point: 'https://mp.example/sandbox' } : { id: 9, status: 'approved', external_reference: 'x', transaction_amount: 10.1 }) };
+  };
+  const mp = createMercadoPago({ accessToken: 'APP_USR-x', webhookSecret: WH }, { fetchImpl, now: () => 0 });
+  const pref = await mp.createPreference({ order: ORDER, lines: ORDER.items, shippingCents: 1500, urls: { back: STORE, notification: 'https://api.example/hook' } });
+  assert.equal(pref.url, 'https://mp.example/pay');
+  const body = JSON.parse(calls[0].o.body);
+  assert.equal(body.external_reference, ORDER.id);
+  assert.deepEqual(body.items.map((i) => i.unit_price), [100, 15]);
+  assert.equal(body.back_urls.success, `${STORE}/?pedido=7&pagamento=ok`);
+  assert.equal(calls[0].o.headers.Authorization, 'Bearer APP_USR-x');
+  assert.equal((await mp.getPayment(9)).amountCents, 1010);
+  assert.equal(mp.verifySignature({ signature: sign('55', 'r1', '100'), requestId: 'r1', dataId: '55' }), true);
+  assert.equal(mp.verifySignature({ signature: sign('55', 'r1', '100'), requestId: 'r1', dataId: '56' }), false);
+  assert.equal(mp.verifySignature({ signature: 'ts=1,v1=zz', requestId: 'r1', dataId: '55' }), false);
+  const test = createMercadoPago({ accessToken: 'TEST-x', webhookSecret: WH }, { fetchImpl });
+  assert.equal((await test.createPreference({ order: ORDER, lines: ORDER.items, shippingCents: 0, urls: { back: STORE, notification: 'n' } })).url, 'https://mp.example/sandbox');
+});
+
+test('iniciar a compra: cria o pedido com o token do cliente e devolve o link do gateway', async () => {
+  const { app, calls, rpc } = await setup();
+  assert.deepEqual((await app.call('GET', '/api/checkout/config', { origin: STORE })).json, { enabled: true });
+  const r = await app.call('POST', '/api/checkout/start', { origin: STORE, body: BODY, headers: AUTH });
+  assert.equal(r.status, 201);
+  assert.deepEqual([r.json.number, r.json.totalCents, r.json.url.startsWith('https://www.mercadopago')], [7, 21500, true]);
+  assert.equal(rpc('store_checkout_create')[0].body.p_items[0].sku, 'CAM-P');
+  assert.equal(r.headers['access-control-allow-origin'], STORE);
+  const pref = calls.find((c) => c.url.startsWith('/checkout'));
+  assert.equal(pref.body.external_reference, ORDER.id);
+  assert.equal(pref.auth, 'Bearer APP_USR-teste');
+});
+
+test('iniciar: exige login, origem da loja, corpo válido e preço nunca vem do cliente', async () => {
+  const { app } = await setup();
+  assert.equal((await app.call('POST', '/api/checkout/start', { origin: STORE, body: BODY })).json.error, 'unauthenticated');
+  assert.equal((await app.call('POST', '/api/checkout/start', { origin: 'https://outro.invalid', body: BODY, headers: AUTH })).status, 403);
+  assert.equal((await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, items: [{ sku: 'CAM-P', quantity: 1, unitPriceCents: 1 }] }, headers: AUTH })).status, 422);
+  assert.equal((await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, methodId: 'x' }, headers: AUTH })).status, 422);
+});
+
+test('iniciar: erros do banco viram respostas claras', async () => {
+  for (const [code, msg, status, error] of [['23514', 'insufficient_stock', 409, 'insufficient_stock'], ['P0002', 'variant_not_found', 404, 'item_unavailable'], ['22023', 'profile_required', 422, 'profile_required']]) {
+    const { app } = await setup({ rpcs: { store_checkout_create: { status: 400, data: { code, message: msg } } } });
+    const r = await app.call('POST', '/api/checkout/start', { origin: STORE, body: BODY, headers: AUTH });
+    assert.deepEqual([r.status, r.json.error], [status, error]);
+  }
+});
+
+test('iniciar: se o gateway falha, o pedido é cancelado e o estoque volta', async () => {
+  const { app, rpc } = await setup();
+  await new Promise((r) => open.shift().close().then(r)); // derruba o gateway simulado
+  const r = await app.call('POST', '/api/checkout/start', { origin: STORE, body: BODY, headers: AUTH });
+  assert.deepEqual([r.status, r.json.error], [502, 'gateway_unavailable']);
+  assert.equal(rpc('store_checkout_cancel')[0].body.p_order_id, ORDER.id);
+});
+
+test('aviso do Mercado Pago aprovado confirma o pagamento com a chave e o valor da API', async () => {
+  const { app, rpc } = await setup();
+  const r = await hook(app, '55');
+  assert.deepEqual([r.status, r.json.result], [200, 'paid']);
+  assert.deepEqual(rpc('gateway_confirm_payment')[0].body, { p_key: KEY, p_order_id: ORDER.id, p_ref: '55', p_amount_cents: 21500 });
+});
+
+test('aviso: assinatura errada, tipo diferente, não aprovado e valor divergente', async () => {
+  const { app, rpc } = await setup();
+  assert.equal((await hook(app, '55', { 'x-signature': 'ts=1,v1=' + '0'.repeat(64) })).status, 401);
+  assert.equal((await hook(app, '55', { 'x-signature': '' })).status, 401);
+  assert.equal(rpc('gateway_confirm_payment').length, 0);
+  assert.equal((await app.call('POST', '/api/checkout/webhook?type=merchant_order&data.id=5', { origin: null, body: {} })).json.ignored, true);
+  const pending = await setup({ payment: { id: 55, status: 'pending', external_reference: ORDER.id, transaction_amount: 215 } });
+  assert.equal((await hook(pending.app, '55')).json.status, 'pending');
+  assert.equal(pending.rpc('gateway_confirm_payment').length, 0);
+  const bad = await setup({ rpcs: { gateway_confirm_payment: { status: 400, data: { code: '22023', message: 'amount_mismatch' } } } });
+  assert.deepEqual([(await hook(bad.app, '55')).status, (await hook(bad.app, '55')).json.ignored], [200, true]);
+  const down = await setup({ rpcs: { gateway_confirm_payment: { status: 503, data: null } } });
+  assert.equal((await hook(down.app, '55')).status, 502, 'falha do banco: o Mercado Pago tenta de novo');
+});

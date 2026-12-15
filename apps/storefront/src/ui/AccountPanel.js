@@ -201,7 +201,7 @@ export class AccountPanel {
 
     const orders = data.orders.length
       ? data.orders.map((o) => el('div', { class: 'account-card' },
-        el('strong', { text: `Pedido #${o.number} · ${STATUS[o.status] ?? o.status}` }),
+        el('strong', { text: `Pedido #${o.number} · ${o.status === 'new' && o.paymentStatus === 'pending' ? 'Aguardando pagamento' : (STATUS[o.status] ?? o.status)}` }),
         el('span', { text: `${new Date(o.createdAt).toLocaleDateString('pt-BR')} · ${formatCentsToBRL(o.totalCents)}` }),
         ...o.items.map((i) => el('span', { text: `${i.quantity} × ${i.name} · ${i.color} · ${i.size}` })),
         ...(o.trackingCode ? [el('span', { text: `Rastreio: ${o.trackingCode}` }),
