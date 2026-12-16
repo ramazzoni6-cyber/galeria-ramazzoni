@@ -51,6 +51,19 @@ test('sem credencial, com erro ou sem medidas: ficam os outros métodos', async 
   }
 });
 
+test('log separa recusa do login (token) da recusa do preço', async () => {
+  const reasons = [];
+  const log = (_e, d) => reasons.push(d.reason);
+  const denyToken = createCorreios({ url: 'https://api.invalid', user: 'u', accessCode: 'c', postCard: '1' }, { fetchImpl: async () => reply(401, null) });
+  await quote(input, '20040002', denyToken, log);
+  const denyPrice = createCorreios({ url: 'https://api.invalid', user: 'u', accessCode: 'c', postCard: '1' }, {
+    fetchImpl: async (url) => (url.includes('/token/') ? reply(201, { token: 't' }) : reply(403, null)),
+  });
+  await quote(input, '20040002', denyPrice, log);
+  assert.ok(reasons.includes('correios_token_401'));
+  assert.ok(reasons.includes('correios_403'));
+});
+
 test('cotação pública: só das origens da loja, com CORS e validação', async () => {
   const clock = createClock();
   const up = await startMockUpstream(clock);

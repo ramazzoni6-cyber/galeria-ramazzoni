@@ -19,11 +19,12 @@ export function createCorreios({ url, user, accessCode, postCard }, { fetchImpl 
 
   async function bearer() {
     if (token && now() < expiresAt) return token;
+    // Prefixo próprio no erro: no log, separa recusa do login (token) de recusa do serviço (preço/prazo).
     const data = await call('/token/v1/autentica/cartaopostagem', {
       method: 'POST',
       headers: { Authorization: `Basic ${Buffer.from(`${user}:${accessCode}`).toString('base64')}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ numero: postCard }),
-    });
+    }).catch((e) => { throw Object.assign(new Error(`correios_token_${e.status ?? 'fail'}`), { status: e.status }); });
     if (typeof data?.token !== 'string') throw new Error('correios_bad_token');
     token = data.token;
     expiresAt = now() + TOKEN_MS;
