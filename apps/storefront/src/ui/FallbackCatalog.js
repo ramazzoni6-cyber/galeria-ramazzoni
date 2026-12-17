@@ -1,11 +1,8 @@
 import {
-  BRAND_INFO,
   PRODUCTS,
-  STATIONS,
   getExhibitionMediaForColor,
 } from '../data/products.js';
 import { formatCentsToBRL } from '../utils/Formatters.js';
-import { buildCardCommercialControlsDOM } from './ProductCard.js';
 
 export class FallbackCatalog {
   constructor({
@@ -22,6 +19,7 @@ export class FallbackCatalog {
     this.onReturnTo3D = onReturnTo3D;
 
     this.reasonMessage = null;
+    this.filter = 'Todos';
     this.webglAvailable = true;
   }
 
@@ -41,157 +39,86 @@ export class FallbackCatalog {
   render() {
     if (!this.container || this.container.hidden) return;
     this.container.replaceChildren();
+    const el = (tag, className, text) => {
+      const n = document.createElement(tag);
+      if (className) n.className = className;
+      if (text !== undefined) n.textContent = text;
+      return n;
+    };
 
-    const wrapper = document.createElement('div');
-    wrapper.className = 'catalog-container';
-
-    const hero = document.createElement('header');
-    hero.className = 'catalog-hero';
-
-    const heroBanner = document.createElement('img');
-    heroBanner.src = '/fallback/gallery-hero.svg';
-    heroBanner.alt = 'Perspectiva arquitetônica dos arcos iluminados da Galeria Ramazzoni';
-    heroBanner.width = 1600;
-    heroBanner.height = 420;
-
-    const kicker = document.createElement('span');
-    kicker.className = 'editorial-kicker';
-    kicker.textContent = 'CATÁLOGO EDITORIAL ACESSÍVEL · RAMAZZONI';
-
-    const title = document.createElement('h1');
-    title.className = 'editorial-title';
-    title.textContent = BRAND_INFO.name;
-
-    const subtitle = document.createElement('p');
-    subtitle.className = 'editorial-subtitle';
-    subtitle.textContent = BRAND_INFO.slogan;
-
-    const introText = document.createElement('p');
-    introText.className = 'editorial-description';
-    introText.textContent =
-      this.reasonMessage ||
-      'Navegue por todas as cinco exposições da galeria em leitura linear acessível, com seleção de variantes, Product Experience completa e sacola compartilhada.';
-
-    hero.append(heroBanner, kicker, title, subtitle, introText);
-
+    const wrapper = el('div', 'catalog-container');
+    const hero = el('header', 'catalog-head');
+    const intro = el('div', 'catalog-head-text');
+    intro.append(el('span', 'catalog-eyebrow', 'COLEÇÃO'), el('h1', 'catalog-title', 'Alfaiataria casual e conforto'),
+      el('p', 'catalog-lead', this.reasonMessage || 'Peças apresentadas como obras. Escolha, veja os detalhes e receba em casa.'));
     if (this.webglAvailable && typeof this.onReturnTo3D === 'function') {
-      const returnBtn = document.createElement('button');
-      returnBtn.type = 'button';
-      returnBtn.className = 'btn btn-gold';
-      returnBtn.textContent = 'Explorar na Galeria 3D';
-      returnBtn.addEventListener('click', () => this.onReturnTo3D());
-      hero.appendChild(returnBtn);
+      const back3d = el('button', 'catalog-link', 'Ver na Galeria 3D');
+      back3d.type = 'button';
+      back3d.addEventListener('click', () => this.onReturnTo3D());
+      intro.append(back3d);
     }
+    hero.append(intro);
 
-    wrapper.appendChild(hero);
+    // Filtro pelo tipo de peça (primeira palavra do nome: Moletom, Vestido, Calça…).
+    const typeOf = (p) => String(p.name).trim().split(/\s+/)[0];
+    const types = [...new Set(PRODUCTS.map(typeOf))];
+    if (!types.includes(this.filter)) this.filter = 'Todos';
+    if (types.length > 1) {
+      const pills = el('div', 'catalog-filters');
+      pills.setAttribute('role', 'group');
+      pills.setAttribute('aria-label', 'Filtrar por tipo de peça');
+      for (const t of ['Todos', ...types]) {
+        const b = el('button', 'catalog-pill', t);
+        b.type = 'button';
+        b.setAttribute('aria-pressed', String(this.filter === t));
+        b.addEventListener('click', () => { this.filter = t; this.render(); });
+        pills.append(b);
+      }
+      hero.append(pills);
+    }
+    wrapper.append(hero);
 
-    const grid = document.createElement('div');
-    grid.className = 'catalog-grid';
-
-    for (const product of PRODUCTS) {
+    const grid = el('div', 'catalog-grid');
+    for (const product of PRODUCTS.filter((p) => this.filter === 'Todos' || typeOf(p) === this.filter)) {
       const selection = this.productSelection.get(product);
-      const primaryMedia = getExhibitionMediaForColor(product, selection.colorId);
+      const media = getExhibitionMediaForColor(product, selection.colorId);
+      const soldOut = Array.isArray(product.variants) && product.variants.length > 0
+        && product.variants.every((v) => v.availability === 'unavailable');
 
-      const card = document.createElement('article');
-      card.className = 'catalog-item-card';
-
-      const mediaBox = document.createElement('div');
-      mediaBox.className = 'catalog-item-media';
-
-      if (primaryMedia) {
+      const card = el('article', 'catalog-item-card');
+      const open = el('button', 'catalog-item-open');
+      open.type = 'button';
+      open.setAttribute('aria-label', `Ver ${product.name}`);
+      open.addEventListener('click', () => this.onOpenDetails(product.id, open));
+      const mediaBox = el('div', 'catalog-item-media');
+      if (media) {
         const picture = document.createElement('picture');
-        if (primaryMedia.srcsetWebp) {
+        if (media.srcsetWebp) {
           const source = document.createElement('source');
           source.type = 'image/webp';
-          source.srcset = primaryMedia.srcsetWebp;
-          source.sizes = '(min-width: 960px) 360px, 92vw';
+          source.srcset = media.srcsetWebp;
+          source.sizes = '(min-width: 960px) 320px, 92vw';
           picture.appendChild(source);
         }
         const img = document.createElement('img');
-        img.src = primaryMedia.fallbackSrc;
-        img.alt = primaryMedia.alt;
-        img.width = primaryMedia.width || 765;
-        img.height = primaryMedia.height || 1024;
-        img.loading = 'lazy';
-        img.decoding = 'async';
+        Object.assign(img, { src: media.fallbackSrc, alt: '', width: media.width || 765, height: media.height || 1024, loading: 'lazy', decoding: 'async' });
         picture.appendChild(img);
         mediaBox.appendChild(picture);
       }
+      if (soldOut) mediaBox.append(el('span', 'catalog-tag is-soldout', 'Esgotado'));
+      open.append(mediaBox);
 
-      const content = document.createElement('div');
-      content.className = 'catalog-item-content';
-
-      if (product.provisionalBadge) {
-        const badge = document.createElement('span');
-        badge.className = 'provisional-pill';
-        badge.textContent = product.provisionalBadge;
-        content.appendChild(badge);
-      }
-
-      const itemKicker = document.createElement('span');
-      itemKicker.className = 'product-card-kicker';
-      itemKicker.textContent = `ESTAÇÃO ${product.stationCode}`;
-
-      const itemTitle = document.createElement('h2');
-      itemTitle.className = 'product-card-title';
-      itemTitle.textContent = product.name;
-
-      const priceRow = document.createElement('div');
-      priceRow.className = 'product-card-price-row';
-
-      const priceEl = document.createElement('span');
-      priceEl.className = 'product-card-price';
-      priceEl.textContent = formatCentsToBRL(product.priceCents);
-
-      const priceNote = document.createElement('span');
-      priceNote.className = 'product-card-price-note';
-      priceNote.textContent = product.isProvisionalPrice ? '(demonstrativo)' : '';
-
-      priceRow.append(priceEl, priceNote);
-
-      const desc = document.createElement('p');
-      desc.className = 'product-card-desc';
-      desc.textContent = product.shortDescription;
-
-      const controls = buildCardCommercialControlsDOM({
-        product,
-        selection,
-        onSelectColor: (colorId) => this.productSelection.selectColor(product.id, colorId),
-        onSelectSize: (size) => this.productSelection.selectSize(product.id, size),
-        onAddToBag: (id) => this.onAddToBag(id),
-        onOpenDetails: (id, btnEl) => this.onOpenDetails(id, btnEl),
-      });
-
-      content.append(itemKicker, itemTitle, priceRow, desc, controls);
-      card.append(mediaBox, content);
-      grid.appendChild(card);
+      const row = el('div', 'catalog-item-row');
+      row.append(el('h2', 'catalog-item-name', product.name), el('span', 'catalog-item-price', formatCentsToBRL(product.priceCents)));
+      const colors = (product.colors ?? []).map((c) => c.label);
+      const sizes = product.sizes ?? [];
+      const info = [colors.length > 2 ? `${colors.length} cores` : colors.join(', '),
+        sizes.length > 1 ? `${sizes[0]} ao ${sizes[sizes.length - 1]}` : sizes[0] ?? ''].filter(Boolean).join(' · ');
+      open.append(row, el('span', 'catalog-item-info', soldOut ? 'Esgotado no momento' : info));
+      card.append(open);
+      grid.append(card);
     }
-
-    wrapper.appendChild(grid);
-
-    const outroStation = STATIONS[6];
-    const story = document.createElement('section');
-    story.className = 'catalog-story';
-
-    const storyKicker = document.createElement('span');
-    storyKicker.className = 'editorial-kicker';
-    storyKicker.textContent = `ESTAÇÃO ${outroStation.code} · ${outroStation.subtitle}`;
-
-    const storyTitle = document.createElement('h2');
-    storyTitle.className = 'product-card-title';
-    storyTitle.textContent = outroStation.title;
-
-    const storyDesc = document.createElement('p');
-    storyDesc.className = 'editorial-description';
-    storyDesc.textContent = outroStation.description;
-
-    const contactNote = document.createElement('p');
-    contactNote.className = 'product-card-price-note';
-    contactNote.textContent = outroStation.contactNote;
-
-    story.append(storyKicker, storyTitle, storyDesc, contactNote);
-    wrapper.appendChild(story);
-
+    wrapper.append(grid);
     this.container.appendChild(wrapper);
   }
 }
