@@ -17,7 +17,15 @@ const MESSAGES = {
   too_many_pending: 'Você tem pagamentos em aberto. Conclua ou aguarde alguns instantes antes de abrir outro.',
   gateway_unavailable: 'Não consegui abrir o pagamento agora. Tente de novo em instantes.',
   rate_limited: 'Muitas tentativas. Aguarde um pouco.',
+  invalid_items: 'Uma das peças da sacola não está à venda. Remova-a e tente de novo.',
+  validation_failed: 'Uma das peças da sacola não está à venda. Remova-a e tente de novo.',
+  invalid_request: 'Uma das peças da sacola não está à venda. Remova-a e tente de novo.',
+  upstream_unavailable: 'O servidor da loja não respondeu. Tente de novo em instantes.',
 };
+
+// Peças do catálogo de exemplo (sem cadastro no painel) não podem ser compradas pelo site.
+const PUBLISHED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isSellable = (item) => PUBLISHED_ID.test(String(item?.productId ?? ''));
 const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo ou finalize pelo WhatsApp.';
 
 export function isPaymentUrl(value) {
@@ -90,6 +98,12 @@ export class Checkout {
   render(items, { whatsappUrl = '' } = {}) {
     if (!this.enabled || !this.account || !items.length) return null;
     const box = el('div', 'checkout-box');
+    const samples = items.filter((i) => !isSellable(i));
+    if (samples.length) {
+      box.append(el('h3', 'checkout-heading', 'Peça ainda não disponível'),
+        el('p', 'checkout-help', `${[...new Set(samples.map((i) => i.name))].join(', ')} é peça de exemplo da galeria e ainda não está à venda pelo site. Volte à sacola e remova para continuar.`));
+      return box;
+    }
     if (!this.account.hasSession()) {
       const btn = el('button', 'btn btn-gold bag-checkout-btn', 'Entrar ou criar conta');
       btn.type = 'button';

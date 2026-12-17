@@ -106,6 +106,7 @@ export class FallbackCatalog {
         mediaBox.appendChild(picture);
       }
       if (soldOut) mediaBox.append(el('span', 'catalog-tag is-soldout', 'Esgotado'));
+      else if (!/^[0-9a-f]{8}-/i.test(String(product.id))) mediaBox.append(el('span', 'catalog-tag', 'Em breve'));
       open.append(mediaBox);
 
       const row = el('div', 'catalog-item-row');

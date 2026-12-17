@@ -33,3 +33,10 @@ test('iniciar compra: erro do servidor mantém o código e link estranho é recu
   await assert.rejects(() => startCheckout('https://api.invalid', 't', {}, reply(409, { error: 'insufficient_stock' })), { code: 'insufficient_stock' });
   await assert.rejects(() => startCheckout('https://api.invalid', 't', {}, reply(201, { url: 'https://evil.invalid/pay' })), { code: 'gateway_unavailable' });
 });
+
+test('só peças publicadas no painel (id UUID) podem ser compradas pelo site', async () => {
+  const { isSellable } = await import('../../src/ui/Checkout.js');
+  assert.equal(isSellable({ productId: '8f6b2c1e-1a2b-4c3d-9e8f-0a1b2c3d4e5f' }), true);
+  assert.equal(isSellable({ productId: 'rmz-01-moletom-gola' }), false);
+  assert.equal(isSellable({}), false);
+});
