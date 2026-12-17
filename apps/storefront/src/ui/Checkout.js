@@ -21,6 +21,9 @@ const MESSAGES = {
   validation_failed: 'Uma das peças da sacola não está à venda. Remova-a e tente de novo.',
   invalid_request: 'Uma das peças da sacola não está à venda. Remova-a e tente de novo.',
   upstream_unavailable: 'O servidor da loja não respondeu. Tente de novo em instantes.',
+  price_required: 'Uma das peças está sem preço cadastrado. Avise a loja pelo WhatsApp.',
+  not_found: 'O endereço ou a forma de envio não foi encontrado. Volte e escolha de novo.',
+  forbidden: 'Sua conta não tem permissão para pagar pelo site. Avise a loja pelo WhatsApp.',
 };
 
 // Peças do catálogo de exemplo (sem cadastro no painel) não podem ser compradas pelo site.
@@ -253,7 +256,9 @@ export class Checkout {
             });
             this.onRedirect(url);
           } catch (e) {
-            status.textContent = MESSAGES[e.code] ?? GENERIC;
+            // O código ajuda a loja a entender o problema (nunca traz dado pessoal).
+            const code = e?.code || (e instanceof TypeError ? 'rede' : 'desconhecido');
+            status.textContent = `${MESSAGES[e.code] ?? GENERIC} (código: ${code})`;
             pay.disabled = false;
           }
         });
