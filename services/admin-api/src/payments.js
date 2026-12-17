@@ -17,6 +17,11 @@ function dataError(e) {
   return new HttpError(502, 'upstream_unavailable');
 }
 
+// Situação do gateway para o painel: só sim/não, nunca as credenciais.
+export function gatewayStatus(mp) {
+  return { mercadoPago: { enabled: Boolean(mp), sandbox: Boolean(mp && String(mp.accessToken).startsWith('TEST-')) } };
+}
+
 export function registerPaymentRoutes({ route, gotrue, ok, rl, config, clientIp }) {
   const wrap = (handler) => async (ctx) => {
     try {
@@ -39,6 +44,8 @@ export function registerPaymentRoutes({ route, gotrue, ok, rl, config, clientIp 
       return ok(200, { methods: await gotrue.rpc(undefined, 'payment_options', {}) });
     }),
   });
+
+  admin('GET', '/api/admin/payments/gateway', { handler: async () => ok(200, gatewayStatus(config.mercadoPago)) });
 
   admin('GET', '/api/admin/payments/methods', {
     handler: async ({ session }) => {

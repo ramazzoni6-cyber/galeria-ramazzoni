@@ -196,3 +196,37 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
 .checklist .opt .check-mark { background: #fbf1df; border-color: #c47a12; color: #7a4a06; }
 .checklist .ok strong { font-weight: 500; color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* Envio, Pagamento e Usuários no layout novo */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .75rem; margin-bottom: 1rem; }
+.stat { display: grid; gap: .15rem; padding: .85rem 1rem; border-radius: 12px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid #b9ae9c; font-size: .9rem; }
+.stat span { color: var(--muted); font-size: .85rem; }
+.stat.ok { border-left-color: #1f5c35; }
+.stat.warn { border-left-color: #c47a12; background: #fbf1df; }
+.two-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
+.two-col > .card:first-child { grid-column: span 1; }
+@media (min-width: 64rem) { .two-col { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.side { display: grid; gap: 1rem; }
+.shell .two-col .card, .shell .side .card, .shell .gateway { margin: 0; }
+.shell .card .bar { margin-bottom: .75rem; }
+.shell .card .bar h3 { margin: 0; flex: 1 1 auto; }
+.method-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .85rem; margin-top: .6rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.method-row .row button { margin: 0; }
+.method-tag, .avatar { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; flex: none; border-radius: 10px; background: #efe7d8; color: var(--gold); font-weight: 600; font-size: .8rem; }
+.avatar { border-radius: 50%; background: var(--walnut); color: var(--gold-hi); font-size: 1rem; }
+.method-info { flex: 1 1 12rem; min-width: 0; display: grid; gap: .1rem; overflow-wrap: anywhere; }
+.method-info .muted { font-size: .85rem; }
+.form-card { background: #fff; border-color: var(--gold-ui); }
+.shell .card.dark { background: var(--night); color: #f4f0e8; border-color: var(--night); }
+.shell .card.dark h3 { color: var(--gold-hi); }
+.shell .card.dark p { color: #d7c9b4; font-size: .9rem; }
+.gateway { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; justify-content: space-between; margin-bottom: 1rem !important; }
+.gateway > div:first-child { flex: 2 1 20rem; }
+.shell .gateway .eyebrow { color: #a89c8d; }
+.shell .gateway .gateway-name { margin: .2rem 0 .4rem; font: 400 1.8rem/1.2 "Palatino Linotype", Palatino, Georgia, serif; }
+.gateway-state { flex: 1 1 12rem; display: grid; gap: .4rem; justify-items: start; }
+.gateway-hint { font-size: .82rem; color: #a89c8d; }
+.person-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.person-edit select { width: auto; min-width: 9rem; }
+.shell .person-edit button { margin: 0; }
+.shell label.check { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }
+.shell label.check input { width: 1.1rem; min-height: 0; height: 1.1rem; }

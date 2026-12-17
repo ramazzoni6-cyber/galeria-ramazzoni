@@ -54,7 +54,7 @@ export function paymentsView(ctx) {
       sync();
     });
     sync();
-    return el('div', { class: 'card' }, el('h3', { text: m ? 'Editar forma de pagamento' : 'Nova forma de pagamento' }),
+    return el('div', { class: 'card form-card' }, el('h3', { text: m ? 'Editar forma de pagamento' : 'Nova forma de pagamento' }),
       ...kind.nodes, ...name.nodes, timesBox, ...info.nodes, ...active.nodes,
       button('Salvar', async () => {
         const res = await call(ctx, m ? 'PUT' : 'POST', `/api/admin/payments/methods${m ? `/${m.id}` : ''}`, {
@@ -66,20 +66,35 @@ export function paymentsView(ctx) {
   }
 
   async function load() {
-    const res = await call(ctx, 'GET', '/api/admin/payments/methods');
+    const [res, gw] = await Promise.all([
+      call(ctx, 'GET', '/api/admin/payments/methods'),
+      api('GET', '/api/admin/payments/gateway').then((r) => (r.ok ? r.data : null)).catch(() => null),
+    ]);
     if (!res) return;
     const form = el('div', {});
-    const list = el('ul', { class: 'items' }, ...res.data.methods.map((m) => el('li', {},
-      el('span', { text: [m.name, KIND[m.kind], m.maxInstallments > 1 ? `até ${m.maxInstallments}x` : '', m.active ? '' : '(desativado)'].filter(Boolean).join(' · ') }),
+    const mp = gw?.mercadoPago;
+    const gateway = el('section', { class: 'card dark gateway' },
+      el('div', {}, el('p', { class: 'eyebrow', text: 'Pagamento pelo site' }), el('h3', { class: 'gateway-name', text: 'Mercado Pago' }),
+        el('p', { text: 'O cliente paga numa página segura do Mercado Pago (Pix, cartão ou boleto, conforme a sua conta lá). O site não vê nem guarda dados de cartão.' })),
+      el('div', { class: 'gateway-state' },
+        el('span', { class: `status ${!mp ? '' : mp.enabled ? (mp.sandbox ? 's-new' : 's-paid') : 's-cancelled'}`,
+          text: !mp ? 'Situação indisponível' : mp.enabled ? (mp.sandbox ? 'Ativo · modo de teste' : 'Ativo') : 'Desligado' }),
+        el('span', { class: 'gateway-hint', text: !mp ? '' : mp.enabled ? 'As credenciais ficam só no servidor (Render).' : 'Configure as credenciais no servidor (Render) para ligar.' })));
+    const rows = res.data.methods.map((m) => el('div', { class: 'method-row' },
+      el('div', { class: 'method-info' }, el('strong', { text: m.name }),
+        el('span', { class: 'muted', text: [KIND[m.kind], m.maxInstallments > 1 ? `até ${m.maxInstallments}x` : ''].filter(Boolean).join(' · ') })),
+      el('span', { class: `status ${m.active ? 's-paid' : 's-cancelled'}`, text: m.active ? 'Ativo' : 'Desativado' }),
       el('div', { class: 'row' },
         button('Editar', () => form.replaceChildren(methodForm(m)), 'secondary'),
         button('Excluir', async () => {
           if (window.confirm(`Excluir "${m.name}"?`) && await call(ctx, 'DELETE', `/api/admin/payments/methods/${m.id}`)) load();
-        }, 'secondary')))));
-    if (!res.data.methods.length) list.append(el('li', { class: 'muted', text: 'Nenhuma forma de pagamento cadastrada.' }));
-    box.replaceChildren(
-      el('p', { class: 'muted', text: 'Formas combinadas no atendimento. O site ainda não cobra nada: não há gateway de pagamento ligado.' }),
-      el('div', { class: 'row' }, button('Nova forma de pagamento', () => form.replaceChildren(methodForm(null)))), form, list);
+        }, 'secondary'))));
+    if (!res.data.methods.length) rows.push(el('p', { class: 'muted', text: 'Nenhuma forma cadastrada.' }));
+    box.replaceChildren(gateway,
+      el('section', { class: 'card' },
+        el('div', { class: 'bar' }, el('h3', { text: 'Formas combinadas no atendimento' }), button('+ Nova forma', () => form.replaceChildren(methodForm(null)))),
+        el('p', { class: 'muted', text: 'Usadas nos pedidos feitos pelo painel (balcão e WhatsApp). Não aparecem no pagamento do site.' }),
+        form, ...rows));
   }
 
   load();

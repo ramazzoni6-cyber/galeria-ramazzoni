@@ -63,7 +63,7 @@ export function shippingView(ctx) {
       });
       if (res) load();
     });
-    return el('div', { class: 'card' }, el('h3', { text: m ? 'Editar método' : 'Novo método' }),
+    return el('div', { class: 'card form-card' }, el('h3', { text: m ? 'Editar forma de entrega' : 'Nova forma de entrega' }),
       ...kind.nodes, ...name.nodes, codeBox, priceBox, ...days.nodes, ...active.nodes, save);
   }
 
@@ -74,22 +74,38 @@ export function shippingView(ctx) {
     const origin = field('CEP de onde os pacotes saem', 'input', { maxlength: '9', inputmode: 'numeric', placeholder: '00000-000' });
     origin.input.value = originCep;
     const form = el('div', {});
-    const list = el('ul', { class: 'items' }, ...methods.map((m) => el('li', {},
-      el('span', { text: [m.name, KIND[m.kind], m.serviceCode ? `${m.serviceCode} ${SERVICES[m.serviceCode] ?? ''}` : '', m.kind === 'fixed' ? brl(m.priceCents) : '', m.active ? '' : '(desativado)'].filter(Boolean).join(' · ') }),
+    const active = methods.filter((m) => m.active);
+    const payable = active.filter((m) => m.kind === 'fixed' || m.kind === 'pickup').length;
+    const hasCorreios = active.some((m) => m.kind === 'correios');
+    const stat = (level, title, text) => el('div', { class: `stat ${level}` }, el('strong', { text: title }), el('span', { text }));
+    const tag = { correios: 'CR', fixed: 'R$', pickup: 'LJ' };
+    const rows = methods.map((m) => el('div', { class: 'method-row' },
+      el('span', { class: 'method-tag', 'aria-hidden': 'true', text: tag[m.kind] ?? '·' }),
+      el('div', { class: 'method-info' }, el('strong', { text: m.name }),
+        el('span', { class: 'muted', text: [KIND[m.kind], m.serviceCode ? `código ${m.serviceCode} ${SERVICES[m.serviceCode] ?? ''}`.trim() : '', m.kind === 'fixed' ? brl(m.priceCents) : '', m.kind === 'pickup' ? 'grátis' : '', m.extraDays ? `+${m.extraDays} dia(s)` : ''].filter(Boolean).join(' · ') })),
+      el('span', { class: `status ${m.active ? 's-paid' : 's-cancelled'}`, text: m.active ? 'Ativo' : 'Desativado' }),
       el('div', { class: 'row' },
-        button('Editar', () => form.replaceChildren(methodForm(m)), 'secondary'),
+        button('Editar', () => { form.replaceChildren(methodForm(m)); form.scrollIntoView({ block: 'nearest' }); }, 'secondary'),
         button('Excluir', async () => {
           if (window.confirm(`Excluir o método "${m.name}"?`) && await call(ctx, 'DELETE', `/api/admin/shipping/methods/${m.id}`)) load();
-        }, 'secondary')))));
-    if (!methods.length) list.append(el('li', { class: 'muted', text: 'Nenhum método de envio.' }));
+        }, 'secondary'))));
+    if (!methods.length) rows.push(el('p', { class: 'muted', text: 'Nenhuma forma de entrega cadastrada.' }));
     box.replaceChildren(
-      el('p', { class: 'muted', text: correiosConfigured
-        ? 'Correios: credenciais configuradas no servidor.'
-        : 'Correios: credenciais ainda não configuradas no servidor. Só valor fixo e retirada aparecem na cotação.' }),
-      el('div', { class: 'card' }, ...origin.nodes, button('Salvar CEP', async () => {
-        if (await call(ctx, 'PUT', '/api/admin/shipping/settings', { originCep: origin.input.value.trim() })) load();
-      })),
-      el('div', { class: 'row' }, button('Novo método', () => form.replaceChildren(methodForm(null)))), form, list);
+      el('div', { class: 'stats' },
+        correiosConfigured ? stat('ok', 'Correios', 'Credenciais configuradas no servidor.') : stat(hasCorreios ? 'warn' : 'off', 'Correios', 'Sem credenciais no servidor: PAC e SEDEX não aparecem.'),
+        payable ? stat('ok', 'Pagável no site', `${payable} forma(s): frete fixo ou retirada.`) : stat('warn', 'Pagável no site', 'Nenhuma. Cadastre frete fixo ou retirada.'),
+        originCep ? stat('ok', 'CEP de origem', originCep.replace(/^(\d{5})(\d{3})$/, '$1-$2')) : stat('warn', 'CEP de origem', 'Vazio: os Correios não calculam.')),
+      el('div', { class: 'two-col' },
+        el('section', { class: 'card' },
+          el('div', { class: 'bar' }, el('h3', { text: 'Formas de entrega' }), button('+ Nova forma', () => form.replaceChildren(methodForm(null)))),
+          form, ...rows),
+        el('div', { class: 'side' },
+          el('section', { class: 'card' }, el('h3', { text: 'De onde sai o pacote' }), ...origin.nodes, button('Salvar CEP', async () => {
+            if (await call(ctx, 'PUT', '/api/admin/shipping/settings', { originCep: origin.input.value.trim() })) load();
+          })),
+          el('section', { class: 'card dark' }, el('h3', { text: 'Como o cliente paga o frete' }),
+            el('p', { text: 'Frete fixo e retirada na loja podem ser pagos pelo site, com o Mercado Pago.' }),
+            el('p', { text: 'PAC e SEDEX aparecem como cotação na sacola; por enquanto o pagamento deles segue pelo WhatsApp.' })))));
   }
 
   load();

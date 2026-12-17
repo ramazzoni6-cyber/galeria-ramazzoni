@@ -77,7 +77,7 @@ function stationCard(ctx, s, products) {
 }
 
 export function usersView(ctx) {
-  const ul = el('ul', { class: 'items' });
+  const ul = el('div', { class: 'people' });
   (async () => {
     const res = await call(ctx, 'GET', '/api/admin/users');
     if (!res) return;
@@ -93,11 +93,22 @@ export function usersView(ctx) {
         save.disabled = false;
         if (r) ctx.reload();
       });
-      ul.append(el('li', {},
-        el('span', { text: `${u.email} · último acesso ${u.lastSignInAt ? when(u.lastSignInAt) : 'nunca'}` }), role, el('label', { text: ' Ativo ' }, active), save));
+      ul.append(el('div', { class: 'method-row person' },
+        el('span', { class: 'avatar', 'aria-hidden': 'true', text: (u.email ?? '?').slice(0, 1).toUpperCase() }),
+        el('div', { class: 'method-info' }, el('strong', { text: u.email }), el('span', { class: 'muted', text: `Último acesso: ${u.lastSignInAt ? when(u.lastSignInAt) : 'nunca'}` })),
+        el('span', { class: `status ${u.active ? 's-paid' : 's-cancelled'}`, text: u.active ? 'Ativo' : 'Bloqueado' }),
+        el('div', { class: 'person-edit' }, role, el('label', { class: 'check' }, active, el('span', { text: 'Ativo' })), save)));
     }
   })();
-  return [el('p', { class: 'muted', text: 'Você não pode alterar o próprio perfil. Contas novas são criadas fora do painel (Supabase Auth); aqui se define o perfil e o bloqueio.' }), ul];
+  return [el('div', { class: 'two-col' },
+    el('section', { class: 'card' }, el('h3', { text: 'Pessoas com acesso' }), ul),
+    el('div', { class: 'side' },
+      el('section', { class: 'card' }, el('h3', { text: 'O que cada perfil pode fazer' }),
+        el('p', {}, el('strong', { text: 'Administrador: ' }), el('span', { text: 'tudo, inclusive publicar, pedidos, envio, pagamento e usuários.' })),
+        el('p', {}, el('strong', { text: 'Editor: ' }), el('span', { text: 'cadastra produtos e fotos e envia para revisão.' }))),
+      el('section', { class: 'card dark' }, el('h3', { text: 'Segurança' }),
+        el('p', { text: 'Todos entram com senha e código do aplicativo autenticador. As ações ficam registradas em Auditoria.' }),
+        el('p', { text: 'Você não pode alterar o próprio perfil. Contas novas são criadas fora do painel (Supabase Auth); aqui se define o perfil e o bloqueio.' }))))];
 }
 
 export function auditView(ctx) {
