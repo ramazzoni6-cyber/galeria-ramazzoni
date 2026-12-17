@@ -95,3 +95,74 @@ body:has(.panel.shell) { place-items: start center; }
 .catalog-item p { margin: 0; }
 .catalog-item button { margin: 0; }
 .catalog-photo { display: grid; place-items: center; width: 4rem; height: 5rem; object-fit: cover; background: var(--paper); border-radius: 8px; color: #9a9385; }
+
+/* ---- Tema Ramazzoni (aprovado em 17/12/2026): menu escuro com dourado, conteúdo creme, cartões arredondados. ---- */
+:root { --ink:#191817; --paper:#f4f0e8; --card:#f8f5ef; --gold:#7a581b; --gold-ui:#c8a45d; --gold-hi:#e4c687; --night:#141210; --walnut:#2b1e16; --line:rgba(25,24,23,.14); --muted:#564f47; }
+body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); font-family: "Segoe UI", system-ui, sans-serif; }
+.panel.wide.shell { width: 100%; max-width: none; min-height: 100vh; margin: 0; padding: 0; border: 0; background: var(--paper); grid-template-columns: 15.5rem minmax(0, 1fr); gap: 0; }
+.shell .sidebar { top: 0; height: 100vh; max-height: 100vh; padding: 1.75rem 1rem; border: 0; background: var(--night); color: #f4f0e8; display: flex; flex-direction: column; }
+.shell .brand { margin: 0 .6rem 1.25rem; color: var(--gold-hi); font: 400 1.35rem/1.2 "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: .25em; }
+.shell .brand span { color: #a89c8d; font-size: .7rem; letter-spacing: .16em; margin-top: .25rem; }
+.shell .menu { gap: 2px; }
+.shell .menu-group { margin: 1.1rem .75rem .35rem; color: #a89c8d; font-size: .68rem; }
+.shell .menu-item { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: 0 .75rem; border: 0; border-radius: 8px; color: #d7c9b4; background: transparent; font-size: .95rem; }
+.shell .menu-item:hover { background: rgba(200,164,93,.12); color: #f4f0e8; }
+.shell .menu-item[aria-current="page"] { background: rgba(200,164,93,.18); color: var(--gold-hi); font-weight: 600; border: 0; }
+.shell .menu-item:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 1px; }
+.shell button.menu-toggle.secondary { color: var(--gold-hi); border-color: var(--gold-ui); background: transparent; }
+.shell .content { padding: 2rem clamp(1rem, 3.5vw, 3rem) 3rem; }
+.shell .content > .bar h2 { font: 400 2rem/1.2 "Palatino Linotype", Palatino, Georgia, serif; }
+.shell button { border-radius: 8px; background: var(--night); color: var(--gold-hi); border-color: var(--night); }
+.shell button.secondary { background: transparent; color: var(--ink); border-color: rgba(25,24,23,.3); }
+.shell button.secondary:hover { border-color: var(--gold); color: var(--gold); }
+.shell input, .shell select, .shell textarea { border: 1px solid rgba(25,24,23,.25); border-radius: 8px; background: #fff; }
+.shell .card, .shell .product-card, .shell .catalog-item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.shell .card { padding: 1.25rem; }
+.shell .items li { border-bottom-color: var(--line); }
+.shell .muted { color: var(--muted); }
+/* Etiquetas de situação (pedidos). Cores com contraste AA sobre o fundo claro. */
+.status { display: inline-block; padding: .2rem .65rem; border-radius: 999px; font-size: .75rem; font-weight: 600; white-space: nowrap; background: #efe9df; color: #433024; }
+.status.s-new { background: #fbf1df; color: #7a4a06; }
+.status.s-paid { background: #e8f1ea; color: #1f5c35; }
+.status.s-preparing { background: #efe7d8; color: #5c4210; }
+.status.s-shipped { background: #e6eef7; color: #1d4a7a; }
+.status.s-delivered { background: #e3efe6; color: #1f5c35; }
+.status.s-cancelled { background: #f6e4e1; color: #9e2c21; }
+.shell .items li > .status { flex: none; }
+/* Botões de filtro em formato de pílula. */
+.shell .pills { margin: .75rem 0; }
+.shell .pill { margin: 0; min-height: 40px; padding: 0 1rem; border-radius: 999px; background: transparent; color: var(--ink); border: 1px solid rgba(25,24,23,.25); font-size: .9rem; }
+.shell .pill[aria-pressed="true"] { background: var(--night); color: var(--gold-hi); border-color: var(--night); }
+/* Início */
+.dash { display: grid; gap: 1.25rem; }
+.dash-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
+.dash-head .row button { margin: 0; }
+.eyebrow { margin: 0; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }
+.kpi { display: grid; gap: .25rem; padding: 1.1rem 1.25rem; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.kpi-label { font-size: .85rem; color: var(--muted); }
+.kpi-value { font: 400 1.9rem/1.2 "Palatino Linotype", Palatino, Georgia, serif; }
+.kpi-hint { font-size: .78rem; color: var(--gold); }
+.dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
+.dash-grid .card { margin: 0; }
+.dash .bar { margin-bottom: .75rem; }
+.dash .bar h3 { margin: 0; flex: 1 1 auto; }
+.chart { display: flex; align-items: flex-end; gap: 4px; height: 12rem; border-bottom: 1px solid rgba(25,24,23,.2); }
+.bar-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.bar-fill { width: 100%; max-width: 2.5rem; border-radius: 5px 5px 0 0; background: #d7c9b4; }
+.bar-fill.today { background: var(--gold-ui); }
+.bar-n { font-size: .72rem; color: var(--muted); min-height: 1em; }
+.bar-day { font-size: .7rem; color: var(--muted); min-height: 1.2em; white-space: nowrap; }
+.attention { display: grid; gap: .5rem; }
+.attention h3 { margin-bottom: .25rem; }
+.shell .alert { display: grid; gap: .1rem; margin: 0; padding: .75rem .9rem; text-align: left; border-radius: 8px; border: 0; border-left: 4px solid; font-size: .9rem; }
+.shell .alert span { color: var(--muted); font-size: .85rem; }
+.shell .alert.warn { background: #fbf1df; border-color: #c47a12; color: var(--ink); }
+.shell .alert.info { background: #e6eef7; border-color: #1d4a7a; color: var(--ink); }
+.shell .alert.ok { background: #e8f1ea; border-color: #1f5c35; color: #1f5c35; }
+@media (max-width: 52rem) {
+  .panel.wide.shell { grid-template-columns: minmax(0, 1fr); padding: 0; }
+  .shell .sidebar { position: static; height: auto; max-height: none; padding: 1rem; }
+  .shell .sidebar-top .brand { margin: 0; }
+  .shell .content { padding: 1.25rem 1rem 2rem; }
+}

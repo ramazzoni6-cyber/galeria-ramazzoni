@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { dashboardView } from './dashboard.js';
 import { mediaSection } from './media.js';
 import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
@@ -6,7 +7,7 @@ import { paymentsView } from './payments.js';
 import { productsView } from './products.js';
 import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
-import { MESSAGES, el, messageFor } from './ui.js';
+import { MESSAGES, el, icon, messageFor } from './ui.js';
 
 // Catálogo (Fase 4): lista, rascunho, variantes e — somente para administrador — preço, disponibilidade e
 // estoque. A interface esconde o que o papel não pode fazer, mas quem decide é o servidor e o banco.
@@ -35,8 +36,9 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     return false;
   };
   // Menu do painel: um item por seção. Só o que o perfil pode usar aparece (o servidor confere de novo).
-  let current = 'Produtos';
+  let current = 'Início';
   const groups = () => [
+    ['', [['Início', home]]],
     ['Catálogo', [['Produtos', list], ['Estações', stations]]],
     ...(isAdmin ? [
       ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Envio', shipping], ['Pagamento', payments]]],
@@ -50,8 +52,12 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   };
   const sidebar = () => {
     const menu = el('nav', { id: 'admin-menu', class: 'menu', 'aria-label': 'Seções do painel' },
-      ...groups().flatMap(([title, items]) => [el('p', { class: 'menu-group', text: title }),
-        ...items.map(([label, fn]) => button(label, fn, { class: 'menu-item', ...(label === current ? { 'aria-current': 'page' } : {}) }))]),
+      ...groups().flatMap(([title, items]) => [...(title ? [el('p', { class: 'menu-group', text: title })] : []),
+        ...items.map(([label, fn]) => {
+          const b = button('', fn, { class: 'menu-item', ...(label === current ? { 'aria-current': 'page' } : {}) });
+          b.append(icon(label), el('span', { text: label }));
+          return b;
+        })]),
       el('p', { class: 'menu-group', text: isAdmin ? 'Administrador' : 'Editor' }),
       button('Sair', onLogout, { class: 'menu-item' }));
     // Só no celular: o menu abre e fecha.
@@ -72,6 +78,10 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     frame(header(title), error, ...view({ error, guard, isAdmin, reload }));
   };
   function orders() { section('Pedidos', ordersView, orders); }
+  function home() {
+    const targets = { Pedidos: orders, Produtos: list, Envio: shipping };
+    section('Início', (ctx) => dashboardView({ ...ctx, go: (name) => (targets[name] ?? list)() }), home);
+  }
   function payments() { section('Pagamento', paymentsView, payments); }
   function shipping() { section('Envio', shippingView, shipping); }
   function customers() { section('Clientes', customersView, customers); }
@@ -230,5 +240,5 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     return form;
   }
 
-  list();
+  home();
 }

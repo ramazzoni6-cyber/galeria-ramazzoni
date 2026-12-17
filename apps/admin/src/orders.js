@@ -96,12 +96,21 @@ export function ordersView(ctx) {
       const res = await call(ctx, 'GET', `/api/admin/orders${query ? `?${query}` : ''}`);
       if (!res) return;
       list.replaceChildren(...res.data.orders.map((o) => el('li', {},
-        el('span', { text: `#${o.number} · ${when(o.createdAt)} · ${o.customerName ?? '—'} · ${brl(o.totalCents)} · ${STATUS[o.status]}` }),
+        el('span', { text: `#${o.number} · ${when(o.createdAt)} · ${o.customerName ?? '—'} · ${brl(o.totalCents)}` }),
+        el('span', { class: `status s-${o.status}`, text: o.status === 'new' && o.paymentStatus === 'pending' ? 'Aguardando pagamento' : STATUS[o.status] }),
         button('Abrir', () => detailScreen(o.id), 'secondary'))));
+      for (const p of pills.children) p.setAttribute('aria-pressed', String(p.dataset.status === filters.status));
       if (!res.data.orders.length) list.append(el('li', { class: 'muted', text: 'Nenhum pedido.' }));
       if (res.data.truncated) list.append(el('li', { class: 'muted', text: 'Mostrando os 500 mais recentes. Filtre por data para ver os demais.' }));
     }
-    box.replaceChildren(el('div', { class: 'row' }, button('Novo pedido', newScreen)),
+    // Atalhos de situação: o mesmo filtro do campo "Situação", com um clique.
+    const pills = el('div', { class: 'row pills', role: 'group', 'aria-label': 'Filtrar por situação' },
+      ...[['', 'Todos'], ['new', 'Novos'], ['paid', 'Pagos'], ['preparing', 'Em separação'], ['shipped', 'Enviados'], ['cancelled', 'Cancelados']].map(([value, text]) => {
+        const p = el('button', { type: 'button', class: 'pill', 'data-status': value, text });
+        p.addEventListener('click', () => { status.input.value = value; load(); });
+        return p;
+      }));
+    box.replaceChildren(el('div', { class: 'row' }, button('Novo pedido', newScreen)), pills,
       el('div', { class: 'inline' }, ...[status, from, to].map((f) => el('div', {}, ...f.nodes)), button('Filtrar', load, 'secondary')), list);
     load();
   }
@@ -217,7 +226,7 @@ export function ordersView(ctx) {
     box.replaceChildren(el('div', { class: 'row' }, button('Voltar', listScreen, 'secondary')),
       el('div', { class: 'card' },
         el('h3', { text: `Pedido #${order.number}` }),
-        el('span', { class: 'badge', text: STATUS[order.status] }),
+        el('span', { class: `status s-${order.status}`, text: STATUS[order.status] }),
         el('p', { text: `${when(order.createdAt)} · ${CHANNEL[order.channel]}` }),
         el('p', { text: `Cliente: ${[customer?.name, customer?.phone, customer?.email].filter(Boolean).join(' · ')}` }),
         el('p', { text: `Entrega: ${order.shippingAddress ?? '—'}` }),

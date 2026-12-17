@@ -52,3 +52,28 @@ export function el(tag, props = {}, ...children) {
 }
 
 
+
+// Ícones do menu, desenhados com elementos SVG (sem innerHTML).
+const ICONS = {
+  'Início': ['M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z'],
+  Produtos: ['M8 3l4 3 4-3 5 4-3 4v10H6V11L3 7z'],
+  'Estações': ['M4 21V9a8 8 0 0 1 16 0v12', 'M9 21v-7a3 3 0 0 1 6 0v7'],
+  Pedidos: ['M6 3h12l2 5H4z', 'M4 8h16v12H4z', 'M9 12h6'],
+  Clientes: ['M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M4 21c0-4 4-6 8-6s8 2 8 6'],
+  'Relatórios': ['M4 20V10', 'M10 20V4', 'M16 20v-7', 'M22 20H2'],
+  Envio: ['M2 6h12v10H2z', 'M14 10h4l4 4v2h-8', 'M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+  Pagamento: ['M2 6h20v12H2z', 'M2 10h20', 'M6 15h4'],
+  'Usuários': ['M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M2 21c0-4 3-6 7-6s7 2 7 6', 'M17 4a3 3 0 0 1 0 6', 'M22 21c0-3-2-5-4-5.5'],
+  Auditoria: ['M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', 'M9 12l2 2 4-4'],
+};
+export function icon(name, cls = 'icon') {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: cls })) svg.setAttribute(k, v);
+  for (const d of ICONS[name] ?? []) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
