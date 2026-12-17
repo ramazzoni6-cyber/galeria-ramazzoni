@@ -7,7 +7,7 @@ const STATUS = { new: 'Recebido', paid: 'Pago', preparing: 'Em separação', shi
 const MESSAGES = {
   invalid_credentials: 'E-mail ou senha inválidos.',
   email_not_confirmed: 'Confirme seu e-mail pelo link que enviamos antes de entrar.',
-  weak_password: 'Senha fraca. Use pelo menos 12 caracteres.',
+  weak_password: 'Senha fraca. Use pelo menos 6 caracteres.',
   same_password: 'A nova senha precisa ser diferente da anterior.',
   rate_limited: 'Muitas tentativas. Aguarde alguns minutos.',
   over_email_send_rate_limit: 'Muitos e-mails enviados. Aguarde alguns minutos.',
@@ -19,7 +19,7 @@ const MESSAGES = {
   open_orders: 'Você tem pedido em andamento. Exclua a conta depois que ele for entregue ou cancelado.',
   signup_disabled: 'O cadastro está temporariamente fechado.',
 };
-const MIN_PASSWORD = 12;
+const MIN_PASSWORD = 6;
 const TRACK = ['Recebido', 'Pago', 'Em separação', 'Enviado', 'Entregue'];
 const REACH = { new: 1, paid: 2, preparing: 3, shipped: 4, delivered: 5 };
 const TABS = ['Meus pedidos', 'Endereços', 'Meus dados', 'Privacidade'];
