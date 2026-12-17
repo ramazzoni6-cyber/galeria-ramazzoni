@@ -47,11 +47,15 @@ export function registerOperationsRoutes({ route, gotrue, ok, log }) {
       const tk = session.accessToken;
       const rows = await gotrue.rest(tk, 'GET', 'gallery_exhibitions?select=station,product_id,color_id,active,updated_at,products(slug)&order=station.asc');
       const visible = new Set((await gotrue.rest(tk, 'GET', 'public_gallery?select=station') ?? []).map((r) => r.station));
+      // Sempre as 5 estações: a que nunca foi configurada aparece vazia (a linha só nasce ao salvar).
+      const byStation = new Map((rows ?? []).map((r) => [r.station, r]));
       return ok(200, {
-        stations: (rows ?? []).map((r) => ({
-          station: r.station, productId: r.product_id, productSlug: r.products?.slug ?? null, colorId: r.color_id,
-          active: r.active, visible: visible.has(r.station), updatedAt: r.updated_at,
-        })),
+        stations: [1, 2, 3, 4, 5].map((n) => {
+          const r = byStation.get(n);
+          return r
+            ? { station: n, productId: r.product_id, productSlug: r.products?.slug ?? null, colorId: r.color_id, active: r.active, visible: visible.has(n), updatedAt: r.updated_at }
+            : { station: n, productId: null, productSlug: null, colorId: null, active: false, visible: false, updatedAt: null };
+        }),
       });
     },
   });

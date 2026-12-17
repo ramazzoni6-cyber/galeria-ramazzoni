@@ -42,6 +42,8 @@ test('editor lê estações, mas não configura estações, usuários nem audito
   const r = await s.call('GET', '/api/admin/stations');
   assert.equal(r.status, 200);
   assert.deepEqual(r.json.stations[0], { station: 1, productId: PID, productSlug: 'camisa', colorId: 'preto', active: true, visible: true, updatedAt: 'x' });
+  assert.deepEqual(r.json.stations.map((x) => x.station), [1, 2, 3, 4, 5]);
+  assert.equal(r.json.stations[4].productId, null);
   const data = () => up.calls.filter((c) => !c.includes('/user_roles')).length;
   const n = data();
   assert.equal((await s.call('PUT', '/api/admin/stations/1', { productId: PID, colorId: 'preto', active: true })).status, 403);
