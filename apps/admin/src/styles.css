@@ -166,3 +166,33 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
   .shell .sidebar-top .brand { margin: 0; }
   .shell .content { padding: 1.25rem 1rem 2rem; }
 }
+/* Cadastro em etapas e checklist para publicar */
+.shell .wizard { display: grid; gap: .75rem; }
+.steps { list-style: none; margin: .25rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.steps li { flex: 1 1 7rem; }
+.shell .step { width: 100%; margin: 0; min-height: 44px; display: flex; align-items: center; gap: .5rem; padding: 0 .6rem; border-radius: 10px; background: #fff; color: var(--ink); border: 1px solid var(--line); font-size: .85rem; text-align: left; }
+.shell .step.current { background: var(--night); color: #f4f0e8; border-color: var(--night); }
+.shell .step[disabled] { opacity: .5; cursor: not-allowed; }
+.step-n { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; flex: none; border-radius: 50%; background: #e6dfd3; color: var(--muted); font-size: .75rem; }
+.step.current .step-n, .step.done .step-n { background: var(--gold-ui); color: var(--night); }
+.step-head h3 { margin: .15rem 0; font-size: 1.15rem; }
+.step-head p { margin: 0; }
+.step-body > * { margin-top: 0; }
+.wizard-actions { display: flex; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding-top: .75rem; border-top: 1px solid var(--line); }
+.shell .wizard-actions button { margin: 0; flex: 0 1 auto; width: auto; }
+.shell .wizard-actions .wide-button { margin-left: auto; padding: 0 1.5rem; }
+.pv { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); grid-template-rows: auto auto auto; column-gap: .9rem; align-items: center; padding: .9rem; border-radius: 10px; background: var(--night); color: #f4f0e8; }
+.pv-label { grid-column: 1 / -1; font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: #a89c8d; margin-bottom: .5rem; }
+.pv-photo { grid-row: 2 / 4; width: 4.5rem; height: 5.6rem; object-fit: cover; border-radius: 6px; background: var(--walnut); }
+.pv-empty { display: grid; place-items: center; text-align: center; font-size: .65rem; color: #a89c8d; padding: .25rem; }
+.pv-name { font: 400 1.2rem/1.2 "Palatino Linotype", Palatino, Georgia, serif; color: var(--gold-hi); overflow-wrap: anywhere; }
+.pv-facts { font-size: .85rem; color: #d7c9b4; }
+.checklist { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .5rem; }
+.checklist li { display: flex; gap: .75rem; align-items: flex-start; }
+.checklist li > span:nth-child(2) { display: grid; gap: .1rem; }
+.checklist small { color: var(--muted); font-size: .82rem; }
+.check-mark { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; flex: none; border-radius: 50%; font-size: .75rem; border: 2px solid #b9ae9c; }
+.checklist .ok .check-mark { background: #e8f1ea; border-color: #1f5c35; color: #1f5c35; }
+.checklist .opt .check-mark { background: #fbf1df; border-color: #c47a12; color: #7a4a06; }
+.checklist .ok strong { font-weight: 500; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

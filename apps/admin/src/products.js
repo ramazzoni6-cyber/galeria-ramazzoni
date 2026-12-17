@@ -43,15 +43,16 @@ function dropzone(onError) {
     el('span', { text: 'Clique ou arraste uma imagem aqui' }), el('small', { text: 'PNG, JPG ou WebP até 15 MB' }));
   const zone = el('label', { class: 'drop', for: 'new-photo' }, hint, preview);
   let file = null;
+  const api_ = { onChange: null };
   const set = (f) => {
     onError('');
     if (f && (!ALLOWED.includes(f.type) || f.size > MAX_FILE_BYTES)) { onError(!ALLOWED.includes(f.type) ? MESSAGES.unsupported_image_type : MESSAGES.payload_too_large); f = null; }
     file = f ?? null;
     preview.hidden = !file;
     hint.hidden = Boolean(file);
-    if (!file) return;
+    if (!file) { preview.removeAttribute('src'); api_.onChange?.(); return; }
     const reader = new FileReader(); // data: é permitido pela CSP do painel
-    reader.onload = () => { preview.src = reader.result; };
+    reader.onload = () => { preview.src = reader.result; api_.onChange?.(); };
     reader.readAsDataURL(file);
   };
   set(null);
@@ -63,7 +64,7 @@ function dropzone(onError) {
       if (type === 'drop') set(ev.dataTransfer.files[0]);
     });
   }
-  return { node: el('div', {}, el('span', { class: 'label', text: 'Foto do produto' }, el('span', { class: 'req', 'aria-hidden': 'true', text: ' *' })), input, zone), get file() { return file; } };
+  return { node: el('div', {}, el('span', { class: 'label', text: 'Foto do produto' }, el('span', { class: 'req', 'aria-hidden': 'true', text: ' *' })), input, zone), get file() { return file; }, get src() { return file ? preview.getAttribute('src') : null; }, set onChange(fn) { api_.onChange = fn; } };
 }
 
 // Cria o produto em etapas. Se uma etapa falhar depois de o produto existir, devolve onde parou.
@@ -101,6 +102,11 @@ async function createProduct(data, isAdmin) {
       if (data.stock > 0) await call('POST', `${v}/stock`, { delta: data.stock, reason: 'Estoque inicial do cadastro' });
       await call('PUT', `${v}/availability`, { availability: data.stock > 0 ? 'in_stock' : 'out_of_stock' });
     }
+    const m = data.measures ?? {};
+    if (isAdmin && m.weightG) {
+      step = 'as medidas';
+      await call('PUT', `${at}/shipping`, { weightG: Number(m.weightG), lengthCm: Number(m.lengthCm), widthCm: Number(m.widthCm), heightCm: Number(m.heightCm) });
+    }
     step = 'a foto';
     const qs = new URLSearchParams({ colorId, role: 'exposicao', alt: `${data.name} — ${data.color}`.slice(0, 300) });
     const res = await apiUpload(`${at}/images?${qs}`, data.file).catch(() => null);
@@ -114,48 +120,105 @@ async function createProduct(data, isAdmin) {
 export function productsView({ isAdmin, guard, error, open, reload }) {
   const fail = (text) => { error.textContent = text; };
 
-  // ---- formulário ----
+  // ---- formulário em etapas ----
+  // Etapas só na tela: o produto é criado de uma vez no fim, como antes (rascunho).
   const photo = dropzone(fail);
   const name = field('new-name', 'Nome do produto', { maxlength: '160', placeholder: 'Ex: Moletom Gola' });
   const description = field('new-desc', 'Descrição do produto', { tag: 'textarea', maxlength: '5000', rows: '4', placeholder: 'Descreva o tecido, o caimento, os detalhes…' });
   const color = field('new-color', 'Cor', { maxlength: '60', placeholder: 'Ex: Preto' });
-  const sizes = field('new-sizes', 'Tamanhos', { maxlength: '100', placeholder: 'P, M, G, GG' });
+  const sizes = field('new-sizes', 'Tamanhos (separados por vírgula)', { maxlength: '100', placeholder: 'P, M, G, GG' });
   const price = field('new-price', 'Preço unitário (R$)', { inputmode: 'decimal', placeholder: '0,00' });
   const stock = field('new-stock', 'Estoque por tamanho', { inputmode: 'numeric', placeholder: '0' });
-  const submit = el('button', { type: 'submit', class: 'wide-button' }, icon('box'), el('span', { text: 'Cadastrar produto' }));
-  const form = el('form', { novalidate: '', class: 'product-card' },
+  const measures = [['weightG', 'Peso (gramas)', '600'], ['lengthCm', 'Comprimento (cm)', '30'], ['widthCm', 'Largura (cm)', '25'], ['heightCm', 'Altura (cm)', '10']]
+    .map(([key, label, ph]) => [key, field(`new-${key}`, label, { inputmode: 'numeric', placeholder: `Ex: ${ph}`, required: false })]);
+
+  const read = () => ({
+    file: photo.file,
+    name: name.input.value.trim(),
+    description: description.input.value.trim(),
+    color: color.input.value.trim(),
+    sizes: [...new Set(sizes.input.value.split(',').map((x) => x.trim()).filter(Boolean))],
+    priceCents: parseMoney(price.input.value),
+    stock: /^\d{1,5}$/.test(stock.input.value.trim()) ? Number(stock.input.value) : null,
+    measures: Object.fromEntries(measures.map(([k, f]) => [k, f.input.value.trim()])),
+  });
+  const measuresOk = (m) => {
+    const vals = Object.values(m);
+    if (vals.every((v) => v === '')) return true; // pode preencher depois, na tela do produto
+    return /^\d{1,5}$/.test(m.weightG) && Number(m.weightG) >= 1 && Number(m.weightG) <= 30000
+      && ['lengthCm', 'widthCm', 'heightCm'].every((k) => /^\d{1,3}$/.test(m[k]) && Number(m[k]) >= 1 && Number(m[k]) <= 100);
+  };
+  const steps = [
+    { title: 'Dados', help: 'Como o cliente vai ver o produto na galeria.', nodes: [name.node, description.node, color.node],
+      missing: (d) => [!d.name && 'nome', !d.description && 'descrição', !d.color && 'cor'] },
+    { title: 'Foto', help: 'A foto principal da cor. Depois de cadastrar, aprove a foto na tela do produto.', nodes: [photo.node],
+      missing: (d) => [!d.file && 'foto'] },
+    { title: isAdmin ? 'Preço e estoque' : 'Tamanhos', help: isAdmin ? 'Um preço e um estoque iguais para cada tamanho. Dá para ajustar por tamanho depois.' : 'Preço e estoque são definidos por um administrador.',
+      nodes: [sizes.node, ...(isAdmin ? [el('div', { class: 'pair' }, price.node, stock.node)] : [])],
+      missing: (d) => [(!d.sizes.length || d.sizes.length > 12 || d.sizes.some((x) => x.length > 20)) && 'tamanhos (até 12, separados por vírgula)',
+        isAdmin && !(d.priceCents > 0) && 'preço', isAdmin && d.stock === null && 'estoque'] },
+    ...(isAdmin ? [{ title: 'Medidas', help: 'Peso e medidas da peça já embalada, em números inteiros. Usados para calcular o frete dos Correios. Se não souber agora, deixe em branco.',
+      nodes: [el('div', { class: 'pair' }, ...measures.map(([, f]) => f.node))],
+      missing: (d) => [!measuresOk(d.measures) && 'medidas (peso de 1 a 30000 g; lados de 1 a 100 cm; os quatro campos)'] }] : []),
+  ];
+
+  let at = 0;
+  let reached = 0;
+  const stepNav = el('ol', { class: 'steps', 'aria-label': 'Etapas do cadastro' });
+  const stepHead = el('div', { class: 'step-head' });
+  const stepBody = el('div', { class: 'step-body' });
+  const back = el('button', { type: 'button', class: 'secondary', text: 'Voltar' });
+  const submit = el('button', { type: 'submit', class: 'wide-button' }, icon('box'), el('span', { text: 'Continuar' }));
+  const pv = { img: el('img', { class: 'pv-photo', alt: '' }), none: el('span', { class: 'pv-photo pv-empty', text: 'Foto do produto' }),
+    name: el('strong', { class: 'pv-name' }), facts: el('span', { class: 'pv-facts' }) };
+  const previewBox = el('aside', { class: 'pv', 'aria-label': 'Prévia na loja' }, el('span', { class: 'pv-label', text: 'Prévia na loja' }), pv.img, pv.none, pv.name, pv.facts);
+  const updatePreview = () => {
+    const d = read();
+    pv.name.textContent = d.name || 'Nome do produto';
+    pv.facts.textContent = [d.color, d.sizes.join(', '), isAdmin && d.priceCents > 0 ? brl(d.priceCents) : ''].filter(Boolean).join(' · ') || 'Cor · tamanhos · preço';
+    const src = photo.src;
+    pv.img.hidden = !src; pv.none.hidden = Boolean(src);
+    if (src) pv.img.src = src;
+  };
+
+  function show(i) {
+    at = i; reached = Math.max(reached, i);
+    const st = steps[i];
+    stepNav.replaceChildren(...steps.map((x, n) => {
+      const b = el('button', { type: 'button', class: `step${n === i ? ' current' : ''}${n < reached || (n < i) ? ' done' : ''}`, ...(n === i ? { 'aria-current': 'step' } : {}) },
+        el('span', { class: 'step-n', text: n < i ? '✓' : String(n + 1) }), el('span', { text: x.title }));
+      b.disabled = n > reached;
+      b.addEventListener('click', () => show(n));
+      return el('li', {}, b);
+    }));
+    stepHead.replaceChildren(el('p', { class: 'eyebrow', text: `Etapa ${i + 1} de ${steps.length}` }), el('h3', { text: st.title }), el('p', { class: 'muted', text: st.help }));
+    stepBody.replaceChildren(...st.nodes);
+    back.hidden = i === 0;
+    submit.lastChild.textContent = i === steps.length - 1 ? 'Cadastrar produto' : 'Continuar';
+    updatePreview();
+  }
+
+  const form = el('form', { novalidate: '', class: 'product-card wizard' },
     el('div', { class: 'product-card-head' }, el('span', { class: 'head-icon' }, icon('box')),
-      el('div', {}, el('h3', { text: 'Cadastrar produto' }), el('p', { class: 'muted', text: 'Adicione peças ao seu catálogo' }))),
-    photo.node, name.node, description.node,
-    el('div', { class: 'pair' }, color.node, sizes.node),
-    ...(isAdmin ? [el('div', { class: 'pair' }, price.node, stock.node)]
-      : [el('p', { class: 'muted', text: 'Preço e estoque são definidos por um administrador.' })]),
-    submit,
-    el('p', { class: 'muted', text: 'A peça é salva como rascunho. Para aparecer na loja, abra e publique.' }));
+      el('div', {}, el('h3', { text: 'Novo produto' }), el('p', { class: 'muted', text: 'Cadastro em etapas. A peça é salva como rascunho.' }))),
+    stepNav, stepHead, stepBody, previewBox,
+    el('div', { class: 'wizard-actions' }, back, submit));
+  form.addEventListener('input', updatePreview);
+  photo.onChange = updatePreview;
+  back.addEventListener('click', () => show(Math.max(0, at - 1)));
 
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     error.textContent = '';
-    const data = {
-      file: photo.file,
-      name: name.input.value.trim(),
-      description: description.input.value.trim(),
-      color: color.input.value.trim(),
-      sizes: [...new Set(sizes.input.value.split(',').map((s) => s.trim()).filter(Boolean))],
-      priceCents: parseMoney(price.input.value),
-      stock: /^\d{1,5}$/.test(stock.input.value.trim()) ? Number(stock.input.value) : null,
-    };
-    const missing = [
-      !data.file && 'foto', !data.name && 'nome', !data.description && 'descrição', !data.color && 'cor',
-      (!data.sizes.length || data.sizes.length > 12 || data.sizes.some((s) => s.length > 20)) && 'tamanhos (até 12, separados por vírgula)',
-      isAdmin && !(data.priceCents > 0) && 'preço', isAdmin && data.stock === null && 'estoque',
-    ].filter(Boolean);
+    const data = read();
+    const missing = steps[at].missing(data).filter(Boolean);
     if (missing.length) { fail(`Preencha: ${missing.join(', ')}.`); error.scrollIntoView({ block: 'center' }); return; }
+    if (at < steps.length - 1) { show(at + 1); return; }
     submit.disabled = true;
     submit.lastChild.textContent = 'Cadastrando…';
     try {
       const done = await createProduct(data, isAdmin);
-      if (done.failed) open(done.id, done.failed); else reload();
+      open(done.id, done.failed ?? '');
     } catch (e) {
       if (e.res && guard(e.res)) return;
       fail(e.res ? messageFor(e.res) : MESSAGES.upstream_unavailable);
@@ -164,6 +227,7 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
       submit.lastChild.textContent = 'Cadastrar produto';
     }
   });
+  show(0);
 
   // ---- catálogo ----
   const count = el('p', { class: 'muted', role: 'status', text: 'Carregando produtos… (a primeira vez pode levar até 1 minuto)' });

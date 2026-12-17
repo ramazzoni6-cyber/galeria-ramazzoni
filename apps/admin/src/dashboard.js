@@ -36,7 +36,7 @@ export function summarize({ orders = [], products = [], shipping = null, today =
   const soldOut = products.filter((p) => p.status === 'published' && p.stock === 0).length;
   if (soldOut) alerts.push({ level: 'warn', title: plural(soldOut, 'produto esgotado', 'produtos esgotados'), text: 'Publicados, mas sem estoque.', go: 'Produtos' });
   if (shipping) {
-    const active = shipping.methods.filter((m) => m.active);
+    const active = (shipping.methods ?? []).filter((m) => m.active);
     if (!shipping.originCep) alerts.push({ level: 'warn', title: 'CEP de origem vazio', text: 'Sem ele os Correios não calculam o frete.', go: 'Envio' });
     if (!active.some((m) => m.kind === 'fixed' || m.kind === 'pickup')) alerts.push({ level: 'warn', title: 'Nenhum frete pagável no site', text: 'Cadastre um frete fixo ou a retirada na loja.', go: 'Envio' });
     if (active.some((m) => m.kind === 'correios') && !shipping.correiosConfigured) alerts.push({ level: 'warn', title: 'Correios sem credenciais', text: 'PAC e SEDEX não aparecem para o cliente.', go: 'Envio' });

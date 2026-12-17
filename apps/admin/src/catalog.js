@@ -1,5 +1,6 @@
 import { api } from './api.js';
 import { dashboardView } from './dashboard.js';
+import { publishChecklist } from './checklist.js';
 import { mediaSection } from './media.js';
 import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
@@ -108,7 +109,8 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     back.addEventListener('click', list);
     const reload = () => detail(id);
 
-    const nodes = [header(`${product.slug} · ${STATUS[product.status] ?? product.status}`, back), error];
+    const nodes = [header(`${revision?.name ?? product.slug} · ${STATUS[product.status] ?? product.status}`, back), error];
+    nodes.push(publishChecklist({ productId: id, product, revision, variants, isAdmin }));
     nodes.push(publicationSection({ productId: id, product, revision, isAdmin, guard, error, reload }));
     nodes.push(revision && revision.state === 'draft' ? revisionForm(id, revision, error) : newRevisionBox(id, revision, error, reload));
     nodes.push(el('h3', { text: 'Variantes' }));
