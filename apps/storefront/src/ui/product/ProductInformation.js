@@ -162,7 +162,7 @@ export class ProductInformation {
     const addBtn = document.createElement('button');
     addBtn.type = 'button';
     addBtn.className = 'pe-btn-primary';
-    addBtn.textContent = 'Adicionar à sacola';
+    addBtn.textContent = 'Comprar agora';
     addBtn.addEventListener('click', () => onAddToBag());
     ctaBox.appendChild(addBtn);
 

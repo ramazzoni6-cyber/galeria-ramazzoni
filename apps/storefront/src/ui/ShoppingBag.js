@@ -20,6 +20,7 @@ export class ShoppingBag {
     this.onAnnounce = onAnnounce;
 
     this.opened = false;
+    this.view = 'bag';
     this.returnFocusEl = null;
     const api = shippingApiUrl(import.meta.env?.VITE_SHIPPING_API_URL);
     this.shipping = api ? new ShippingQuote(api) : null;
@@ -47,9 +48,12 @@ export class ShoppingBag {
     return this.opened;
   }
 
-  open() {
-    this.returnFocusEl = document.activeElement;
+  // view: 'bag' (sacola) ou 'checkout' (finalizar compra em etapas, se o pagamento pelo site estiver ligado).
+  open(view = 'bag') {
+    if (!this.opened) this.returnFocusEl = document.activeElement;
     this.opened = true;
+    this.view = view === 'checkout' && this.checkout?.enabled ? 'checkout' : 'bag';
+    if (this.view === 'checkout') this.checkout.reset();
     if (typeof this.onOpenStateChange === 'function') {
       this.onOpenStateChange(true);
     }
@@ -97,13 +101,14 @@ export class ShoppingBag {
     const title = document.createElement('h2');
     title.id = 'bag-modal-title';
     title.className = 'modal-title';
-    title.textContent = `Sacola Demonstrativa (${snapshot.totalItems})`;
+    const inCheckout = this.view === 'checkout' && this.checkout?.enabled && snapshot.items.length > 0;
+    title.textContent = inCheckout ? 'Finalizar compra' : `Sua sacola (${snapshot.totalItems})`;
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'modal-close-btn';
-    closeBtn.textContent = 'Fechar';
-    closeBtn.setAttribute('aria-label', 'Fechar sacola demonstrativa');
+    closeBtn.textContent = '✕';
+    closeBtn.setAttribute('aria-label', 'Fechar sacola');
     closeBtn.addEventListener('click', () => this.close());
 
     header.append(title, closeBtn);
@@ -112,16 +117,27 @@ export class ShoppingBag {
     const body = document.createElement('div');
     body.className = 'modal-body';
 
-    const notice = document.createElement('p');
-    notice.className = 'bag-notice';
-    notice.textContent = BRAND_INFO.demonstrativeNotice;
-    body.appendChild(notice);
+    const checkoutData = buildWhatsAppCheckoutUrl(snapshot.items, BRAND_INFO.whatsappCheckoutUrl);
+
+    if (inCheckout) {
+      const backBtn = document.createElement('button');
+      backBtn.type = 'button';
+      backBtn.className = 'checkout-link';
+      backBtn.textContent = '← Voltar à sacola';
+      backBtn.addEventListener('click', () => { this.view = 'bag'; this.render(false); });
+      body.append(backBtn, this.checkout.render(snapshot.items, { whatsappUrl: checkoutData.valid ? checkoutData.url : '' }));
+      dialog.append(header, body);
+      backdrop.appendChild(dialog);
+      this.container.appendChild(backdrop);
+      if (focusCloseButton) closeBtn.focus();
+      return;
+    }
 
     if (snapshot.items.length === 0) {
       const emptyMsg = document.createElement('p');
       emptyMsg.className = 'product-card-desc';
       emptyMsg.textContent =
-        'Sua sacola demonstrativa está vazia. Explore as exposições da galeria para selecionar variantes.';
+        'Sua sacola está vazia. Explore a coleção e escolha suas peças.';
       body.appendChild(emptyMsg);
     } else {
       const list = document.createElement('ul');
@@ -214,7 +230,7 @@ export class ShoppingBag {
     subtotalRow.className = 'bag-subtotal-row';
 
     const subtotalLabel = document.createElement('span');
-    subtotalLabel.textContent = 'Subtotal demonstrativo';
+    subtotalLabel.textContent = 'Subtotal';
 
     const subtotalValue = document.createElement('span');
     subtotalValue.className = 'bag-subtotal-value';
@@ -224,15 +240,20 @@ export class ShoppingBag {
     footer.appendChild(subtotalRow);
     if (this.payment && snapshot.items.length) footer.appendChild(this.payment.render());
 
-    const paySection = this.checkout?.render(snapshot.items);
-    if (paySection) footer.appendChild(paySection);
-
-    const checkoutData = buildWhatsAppCheckoutUrl(
-      snapshot.items,
-      BRAND_INFO.whatsappCheckoutUrl
-    );
-
-    if (checkoutData.valid && checkoutData.url) {
+    const canPayOnSite = Boolean(this.checkout?.enabled && snapshot.items.length);
+    if (canPayOnSite) {
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'btn btn-gold bag-checkout-btn';
+      go.textContent = 'Finalizar compra';
+      go.addEventListener('click', () => { this.checkout.reset(); this.view = 'checkout'; this.render(true); });
+      footer.appendChild(go);
+      if (checkoutData.valid && checkoutData.url) {
+        const wa = document.createElement('a');
+        Object.assign(wa, { href: checkoutData.url, target: '_blank', rel: 'noopener noreferrer', className: 'bag-whatsapp-link', textContent: 'Prefiro finalizar pelo WhatsApp' });
+        footer.appendChild(wa);
+      }
+    } else if (checkoutData.valid && checkoutData.url) {
       const checkoutLink = document.createElement('a');
       checkoutLink.href = checkoutData.url;
       checkoutLink.target = '_blank';
@@ -255,9 +276,10 @@ export class ShoppingBag {
 
     const checkoutNote = document.createElement('p');
     checkoutNote.className = 'product-card-price-note';
-    checkoutNote.textContent =
-      'Ao finalizar, você será direcionado ao WhatsApp oficial para confirmação do pedido (nenhuma cobrança automática é realizada no site).';
-    footer.appendChild(checkoutNote);
+    checkoutNote.textContent = canPayOnSite
+      ? 'Frete e pagamento na próxima etapa. Pagamento seguro pelo Mercado Pago.'
+      : 'Ao finalizar, você será direcionado ao WhatsApp oficial para confirmação do pedido.';
+    if (snapshot.items.length) footer.appendChild(checkoutNote);
 
     dialog.append(header, body, footer);
     backdrop.appendChild(dialog);

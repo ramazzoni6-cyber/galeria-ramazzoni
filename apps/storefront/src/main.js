@@ -126,12 +126,23 @@ class RamazzoniGalleryApp {
     if (!result.ok) {
       this.productSelection.setFeedback(productId, result.error, 'error');
       this.announce(result.error);
-      return;
+      return false;
     }
 
     const okMsg = `${product.name} (${sel.size}) adicionado à sacola.`;
     this.productSelection.setFeedback(productId, okMsg, 'success');
     this.announce(okMsg);
+    return true;
+  }
+
+  // "Comprar agora" na página da peça: põe na sacola (sem repetir se já estiver lá) e abre a finalização.
+  handleBuyNow(productId) {
+    const product = getProductById(productId);
+    if (!product) return;
+    const sel = this.productSelection.get(product);
+    const already = sel.size && this.bagStore.getDetailedSnapshot().items
+      .some((i) => i.productId === productId && i.colorId === sel.colorId && i.size === sel.size);
+    if (already || this.handleAddToBag(productId)) this.shoppingBag.open('checkout');
   }
 
   isShopDialogOpen() {
@@ -185,7 +196,7 @@ class RamazzoniGalleryApp {
     }[state];
     if (state === 'ok') this.bagStore.clear();
     window.setTimeout(() => {
-      this.accountPanel.open(() => this.accountPanel.showHome().then(() => this.accountPanel.say(text)));
+      this.accountPanel.open(() => this.accountPanel.showPaymentResult(number, state).catch(() => this.accountPanel.say(text)));
     }, 0);
   }
 
@@ -302,7 +313,7 @@ class RamazzoniGalleryApp {
       container: this.detailsRoot,
       productSelection: this.productSelection,
       bagStore: this.bagStore,
-      onAddToBag: (id) => this.handleAddToBag(id),
+      onAddToBag: (id) => this.handleBuyNow(id),
       onOpenBag: () => this.shoppingBag.open(),
       onOpenStateChange: (opened) => {
         this.syncModalBodyLock();

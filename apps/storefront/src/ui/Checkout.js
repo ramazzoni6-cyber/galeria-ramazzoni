@@ -57,6 +57,12 @@ function el(tag, className, text) {
   return node;
 }
 
+// Só frete fixo e retirada podem ser pagos pelo site por enquanto.
+export const isPayableOption = (o) => o?.kind === 'fixed' || o?.kind === 'pickup';
+
+const STEPS = ['Endereço', 'Entrega', 'Pagamento'];
+const price = (c) => (c === 0 ? 'Grátis' : formatCentsToBRL(c));
+
 export class Checkout {
   constructor({ apiUrl, account, onSignIn, onRedirect = (url) => window.location.assign(url) }) {
     this.apiUrl = apiUrl;
@@ -64,6 +70,15 @@ export class Checkout {
     this.onSignIn = onSignIn;
     this.onRedirect = onRedirect;
     this.enabled = null;
+    this.reset();
+  }
+
+  reset() {
+    this.step = 1;
+    this.addressId = '';
+    this.methodId = '';
+    this.quoteKey = '';
+    this.options = [];
   }
 
   async init() {
@@ -71,27 +86,26 @@ export class Checkout {
     return this.enabled;
   }
 
-  // Devolve o bloco de pagamento ou null (quando desligado). Chamar só depois de init().
-  render(items) {
+  // Devolve a finalização em etapas ou null (quando desligado). Chamar só depois de init().
+  render(items, { whatsappUrl = '' } = {}) {
     if (!this.enabled || !this.account || !items.length) return null;
     const box = el('div', 'checkout-box');
-    box.append(el('h3', 'checkout-title', 'Pagar pelo site'));
     if (!this.account.hasSession()) {
-      const note = el('p', 'product-card-price-note', 'Para pagar pelo site você precisa de uma conta (e-mail e senha).');
-      const btn = el('button', 'btn btn-gold', 'Entrar para pagar');
+      const btn = el('button', 'btn btn-gold bag-checkout-btn', 'Entrar ou criar conta');
       btn.type = 'button';
       btn.addEventListener('click', () => this.onSignIn?.());
-      box.append(note, btn);
+      box.append(el('h3', 'checkout-heading', 'Entre para finalizar'),
+        el('p', 'checkout-help', 'Para pagar pelo site você precisa de uma conta. Assim você acompanha o pedido do pagamento à entrega.'), btn);
       return box;
     }
     const status = el('p', 'checkout-status', 'Carregando seus endereços…');
     status.setAttribute('role', 'status');
     box.append(status);
-    this.fill(box, status, items);
+    this.fill(box, status, items, whatsappUrl);
     return box;
   }
 
-  async fill(box, status, items) {
+  async fill(box, status, items, whatsappUrl) {
     let data;
     try {
       data = await this.account.load();
@@ -101,76 +115,145 @@ export class Checkout {
     }
     const addresses = data?.addresses ?? [];
     if (!data?.profile || !addresses.length) {
-      status.textContent = 'Cadastre seu nome, aceite a privacidade e adicione um endereço em Minha conta para pagar pelo site.';
+      const btn = el('button', 'btn btn-gold bag-checkout-btn', 'Completar cadastro');
+      btn.type = 'button';
+      btn.addEventListener('click', () => this.onSignIn?.());
+      box.replaceChildren(el('h3', 'checkout-heading', 'Falta pouco'),
+        el('p', 'checkout-help', 'Cadastre seu nome, aceite a política de privacidade e adicione um endereço de entrega em Minha conta.'), btn);
       return;
     }
-    const addrSelect = el('select', 'checkout-select');
-    addrSelect.id = 'checkout-address';
-    for (const a of addresses) {
-      const o = el('option', '', `${a.recipient} — ${a.street}, ${a.number}, ${a.city}/${a.state}`);
-      o.value = a.id;
-      addrSelect.append(o);
-    }
-    const addrLabel = el('label', '', 'Entregar em');
-    addrLabel.setAttribute('for', 'checkout-address');
-    const methodSelect = el('select', 'checkout-select');
-    methodSelect.id = 'checkout-method';
-    const methodLabel = el('label', '', 'Forma de envio');
-    methodLabel.setAttribute('for', 'checkout-method');
-    const total = el('p', 'checkout-total');
-    const pay = el('button', 'btn btn-gold bag-checkout-btn', 'Pagar com Mercado Pago');
-    pay.type = 'button';
-    pay.disabled = true;
+    if (!addresses.some((a) => a.id === this.addressId)) this.addressId = addresses[0].id;
     const subtotal = items.reduce((s, i) => s + i.lineTotalCents, 0);
-    let options = [];
+    status.textContent = '';
 
-    const showTotal = () => {
-      const o = options.find((x) => x.id === methodSelect.value);
-      total.textContent = o ? `Total com frete: ${formatCentsToBRL(subtotal + o.priceCents)}` : '';
-      pay.disabled = !o;
-    };
-    const loadMethods = async () => {
-      pay.disabled = true;
-      methodSelect.replaceChildren();
-      options = [];
-      status.textContent = 'Calculando o frete…';
-      const address = addresses.find((a) => a.id === addrSelect.value);
-      try {
-        const quote = await requestQuote(this.apiUrl, address.cep, items);
-        // Por enquanto só frete fixo e retirada podem ser pagos pelo site.
-        options = quote.options.filter((o) => o.kind === 'fixed' || o.kind === 'pickup');
-      } catch {
-        options = [];
-      }
-      for (const o of options) {
-        const opt = el('option', '', `${o.name}: ${o.priceCents === 0 ? 'grátis' : formatCentsToBRL(o.priceCents)}`);
-        opt.value = o.id;
-        methodSelect.append(opt);
-      }
-      status.textContent = options.length ? '' : 'Nenhuma forma de envio disponível para pagar pelo site. Finalize pelo WhatsApp.';
-      showTotal();
-    };
-    addrSelect.addEventListener('change', loadMethods);
-    methodSelect.addEventListener('change', showTotal);
+    const draw = async () => {
+      const stepper = el('ol', 'checkout-steps');
+      STEPS.forEach((label, i) => {
+        const n = i + 1;
+        const b = el('button', `checkout-step${n === this.step ? ' is-current' : ''}${n < this.step ? ' is-done' : ''}`);
+        b.type = 'button';
+        b.disabled = n > this.step;
+        if (n === this.step) b.setAttribute('aria-current', 'step');
+        b.append(el('span', 'checkout-step-n', n < this.step ? '✓' : String(n)), el('span', '', label));
+        b.addEventListener('click', () => { this.step = n; draw(); });
+        const li = el('li');
+        li.append(b);
+        stepper.append(li);
+      });
 
-    pay.addEventListener('click', async () => {
-      pay.disabled = true;
-      status.textContent = 'Abrindo o pagamento…';
-      try {
-        const { url } = await startCheckout(this.apiUrl, await this.account.token(), {
-          items: items.map((i) => ({ sku: i.sku, quantity: i.quantity })),
-          methodId: methodSelect.value,
-          addressId: addrSelect.value,
+      const panel = el('div', 'checkout-panel');
+      const choice = (name, value, checked, title, detail, priceText, disabled = false) => {
+        const id = `ck-${name}-${value}`;
+        const input = el('input');
+        Object.assign(input, { type: 'radio', name: `checkout-${name}`, id, value, checked, disabled });
+        const label = el('label', `checkout-choice${checked ? ' is-checked' : ''}${disabled ? ' is-disabled' : ''}`);
+        label.setAttribute('for', id);
+        const txt = el('span', 'checkout-choice-text');
+        txt.append(el('strong', '', title), el('span', '', detail));
+        label.append(input, txt);
+        if (priceText) label.append(el('span', 'checkout-choice-price', priceText));
+        return { input, label };
+      };
+
+      const nav = el('div', 'checkout-nav');
+      const back = el('button', 'btn btn-ghost', 'Voltar');
+      back.type = 'button';
+      back.addEventListener('click', () => { this.step -= 1; draw(); });
+      if (this.step > 1) nav.append(back);
+
+      if (this.step === 1) {
+        panel.append(el('h3', 'checkout-heading', 'Para onde vamos enviar?'));
+        for (const a of addresses) {
+          const c = choice('address', a.id, a.id === this.addressId, a.recipient,
+            `${a.street}, ${a.number}${a.complement ? ` · ${a.complement}` : ''} · ${a.district} · ${a.city}/${a.state} · CEP ${a.cep.replace(/(\d{5})(\d{3})/, '$1-$2')}`);
+          c.input.addEventListener('change', () => { this.addressId = a.id; this.methodId = ''; draw(); });
+          panel.append(c.label);
+        }
+        const more = el('button', 'checkout-link', '+ Novo endereço (em Minha conta)');
+        more.type = 'button';
+        more.addEventListener('click', () => this.onSignIn?.());
+        panel.append(more);
+        const next = el('button', 'btn btn-gold', 'Continuar');
+        next.type = 'button';
+        next.addEventListener('click', () => { this.step = 2; draw(); });
+        nav.append(next);
+      }
+
+      if (this.step === 2) {
+        panel.append(el('h3', 'checkout-heading', 'Como você quer receber?'));
+        const address = addresses.find((a) => a.id === this.addressId);
+        const key = `${address.cep}|${items.map((i) => `${i.sku}:${i.quantity}`).join(',')}`;
+        if (key !== this.quoteKey) {
+          status.textContent = 'Calculando o frete…';
+          box.replaceChildren(stepper, status);
+          try {
+            this.options = (await requestQuote(this.apiUrl, address.cep, items)).options ?? [];
+          } catch {
+            this.options = [];
+          }
+          this.quoteKey = key;
+          status.textContent = '';
+        }
+        const payable = this.options.filter(isPayableOption);
+        if (!payable.some((o) => o.id === this.methodId)) this.methodId = payable[0]?.id ?? '';
+        for (const o of this.options) {
+          const ok = isPayableOption(o);
+          const days = o.days == null ? '' : `Chega em até ${o.days} ${o.days === 1 ? 'dia útil' : 'dias úteis'}`;
+          const c = choice('method', o.id, ok && o.id === this.methodId, o.name,
+            ok ? (days || (o.kind === 'pickup' ? 'Retire na loja em Franca/SP' : 'Entrega com valor fixo')) : `${days ? `${days} · ` : ''}pagamento deste frete pelo WhatsApp`,
+            price(o.priceCents), !ok);
+          c.input.addEventListener('change', () => { this.methodId = o.id; draw(); });
+          panel.append(c.label);
+        }
+        if (!payable.length) {
+          panel.append(el('p', 'checkout-help', 'Nenhuma forma de envio deste endereço pode ser paga pelo site ainda.'));
+          if (whatsappUrl) {
+            const wa = el('a', 'btn btn-gold bag-checkout-btn', 'Finalizar pelo WhatsApp');
+            Object.assign(wa, { href: whatsappUrl, target: '_blank', rel: 'noopener noreferrer' });
+            panel.append(wa);
+          }
+        } else {
+          const next = el('button', 'btn btn-gold', 'Continuar');
+          next.type = 'button';
+          next.disabled = !this.methodId;
+          next.addEventListener('click', () => { this.step = 3; draw(); });
+          nav.append(next);
+        }
+      }
+
+      const method = this.options.find((o) => o.id === this.methodId && isPayableOption(o));
+      if (this.step === 3) {
+        panel.append(el('h3', 'checkout-heading', 'Pagamento'),
+          el('p', 'checkout-help', 'Você será levado a uma página segura do Mercado Pago para pagar. Nós não vemos nem guardamos os dados do seu cartão. O pedido é confirmado assim que o pagamento for aprovado.'));
+        const pay = el('button', 'btn btn-gold', `Pagar ${formatCentsToBRL(subtotal + (method?.priceCents ?? 0))} no Mercado Pago`);
+        pay.type = 'button';
+        pay.disabled = !method;
+        pay.addEventListener('click', async () => {
+          pay.disabled = true;
+          status.textContent = 'Abrindo o pagamento…';
+          try {
+            const { url } = await startCheckout(this.apiUrl, await this.account.token(), {
+              items: items.map((i) => ({ sku: i.sku, quantity: i.quantity })),
+              methodId: this.methodId,
+              addressId: this.addressId,
+            });
+            this.onRedirect(url);
+          } catch (e) {
+            status.textContent = MESSAGES[e.code] ?? GENERIC;
+            pay.disabled = false;
+          }
         });
-        this.onRedirect(url);
-      } catch (e) {
-        status.textContent = MESSAGES[e.code] ?? GENERIC;
-        pay.disabled = false;
+        nav.append(pay);
       }
-    });
 
-    box.append(addrLabel, addrSelect, methodLabel, methodSelect, total, pay,
-      el('p', 'product-card-price-note', 'Você será levado ao Mercado Pago para pagar. O pedido só é confirmado após a aprovação do pagamento.'));
-    await loadMethods();
+      const summary = el('div', 'checkout-summary');
+      const row = (a, b, cls = '') => { const r = el('div', `checkout-summary-row ${cls}`); r.append(el('span', '', a), el('span', '', b)); return r; };
+      summary.append(row('Subtotal', formatCentsToBRL(subtotal)));
+      if (this.step > 1 && method) summary.append(row(`Frete · ${method.name}`, price(method.priceCents)));
+      summary.append(row('Total', formatCentsToBRL(subtotal + (this.step > 1 && method ? method.priceCents : 0)), 'is-total'));
+
+      box.replaceChildren(stepper, panel, status, summary, nav);
+    };
+    await draw();
   }
 }

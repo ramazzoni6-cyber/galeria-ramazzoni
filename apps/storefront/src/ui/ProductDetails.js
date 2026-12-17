@@ -350,7 +350,7 @@ export class ProductDetails {
     const mobileAddBtn = document.createElement('button');
     mobileAddBtn.type = 'button';
     mobileAddBtn.className = 'pe-btn-primary pe-mobile-add-btn';
-    mobileAddBtn.textContent = 'Adicionar à sacola';
+    mobileAddBtn.textContent = 'Comprar agora';
     mobileAddBtn.addEventListener('click', () => {
       this.onAddToBag(product.id);
     });

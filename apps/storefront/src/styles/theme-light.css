@@ -1,0 +1,191 @@
+/* Tema claro da loja (aprovado no esboço): creme, com detalhes em preto e dourado.
+   Vale para o catálogo, a sacola, a finalização de compra e a conta. A galeria 3D continua escura. */
+:root {
+  --lt-bg: #f4f0e8;
+  --lt-card: #fbf8f2;
+  --lt-soft: #efe6d4;
+  --lt-ink: #141210;
+  --lt-ink-2: #4a4038;
+  --lt-muted: #6b6157;
+  --lt-gold: #c8a45d;
+  --lt-gold-text: #7a581b;
+  --lt-line: rgba(138, 106, 42, 0.28);
+  --lt-ok: #1f5c35;
+  --lt-danger: #9e2c21;
+}
+
+/* Botões nas áreas claras: principal preto com letras douradas; secundário contornado */
+body.is-catalog-mode .btn-gold,
+.modal-panel .btn-gold {
+  background: var(--lt-ink);
+  color: var(--color-gold-bright);
+  border: 1px solid var(--lt-ink);
+}
+body.is-catalog-mode .btn-gold:hover,
+.modal-panel .btn-gold:hover { background: #2b241f; }
+body.is-catalog-mode .btn-ghost,
+.modal-panel .btn-ghost {
+  background: transparent;
+  color: var(--lt-ink);
+  border: 1px solid var(--lt-gold);
+}
+.modal-panel .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.modal-panel :focus-visible,
+body.is-catalog-mode :focus-visible { outline: 2px solid var(--lt-gold-text); outline-offset: 2px; }
+
+/* Cabeçalho no modo catálogo */
+body.is-catalog-mode,
+html:has(body.is-catalog-mode) { background: var(--lt-bg); color: var(--lt-ink); }
+body.is-catalog-mode .site-header {
+  background: rgba(244, 240, 232, 0.96);
+  border-bottom: 1px solid var(--lt-line);
+}
+body.is-catalog-mode .brand-name { color: var(--lt-ink); }
+body.is-catalog-mode .brand-slogan { color: var(--lt-gold-text); }
+body.is-catalog-mode .header-link-btn { color: var(--lt-ink-2); }
+body.is-catalog-mode .header-link-btn:hover { color: var(--lt-ink); background: var(--lt-soft); }
+body.is-catalog-mode .mode-toggle-btn { background: transparent; color: var(--lt-ink); border-color: var(--lt-gold); }
+body.is-catalog-mode .bag-trigger-btn { background: var(--lt-ink); color: var(--color-gold-bright); border-color: var(--lt-ink); }
+
+/* Catálogo */
+body.is-catalog-mode .fallback-catalog { background: var(--lt-bg); color: var(--lt-ink); }
+.fallback-catalog .catalog-hero,
+.fallback-catalog .catalog-story { background: var(--lt-card); border-color: var(--lt-line); }
+.fallback-catalog .catalog-item-card { background: var(--lt-card); border-color: var(--lt-line); }
+.fallback-catalog .editorial-kicker,
+.fallback-catalog .product-card-kicker,
+.fallback-catalog .editorial-subtitle,
+.fallback-catalog .product-card-price { color: var(--lt-gold-text); }
+.fallback-catalog .editorial-title,
+.fallback-catalog .product-card-title { color: var(--lt-ink); }
+.fallback-catalog .editorial-description,
+.fallback-catalog .product-card-desc { color: var(--lt-ink-2); }
+.fallback-catalog .product-card-price-note { color: var(--lt-muted); }
+.fallback-catalog .provisional-pill { background: var(--lt-soft); color: var(--lt-gold-text); border-color: var(--lt-line); }
+
+/* Gavetas (sacola e conta) */
+.modal-backdrop { background: rgba(20, 18, 16, 0.45); }
+.modal-panel { background: var(--lt-bg); color: var(--lt-ink); border-left: 1px solid var(--lt-line); }
+.modal-header { border-bottom-color: var(--lt-line); }
+.modal-title { color: var(--lt-ink); }
+.modal-close-btn { color: var(--lt-ink); border-color: var(--lt-gold); border-radius: 999px; }
+.modal-footer { background: var(--lt-card); border-top-color: var(--lt-line); }
+.modal-panel .product-card-desc,
+.modal-panel .product-card-price-note { color: var(--lt-muted); }
+.modal-panel a { color: var(--lt-gold-text); }
+.modal-panel input,
+.modal-panel select {
+  background: #fff;
+  color: var(--lt-ink);
+  border: 1px solid var(--lt-line);
+  border-radius: 8px;
+}
+
+/* Sacola */
+.bag-item { background: var(--lt-card); border-color: var(--lt-line); }
+.bag-thumb { background: var(--lt-soft); }
+.bag-item-title { color: var(--lt-ink); }
+.bag-item-meta { color: var(--lt-muted); }
+.qty-btn { background: #fff; color: var(--lt-ink); border-color: var(--lt-line); }
+.remove-btn { color: var(--lt-danger); }
+.bag-subtotal-value { color: var(--lt-ink); }
+.bag-whatsapp-link { display: block; text-align: center; margin-bottom: 10px; font-size: 0.9rem; }
+.shipping-row input { background: #fff; color: var(--lt-ink); }
+
+/* Finalizar compra em etapas */
+.checkout-box { gap: 14px; margin-top: 8px; padding-top: 0; border-top: 0; }
+.checkout-link {
+  align-self: flex-start; min-height: var(--touch-min); padding: 0; background: none; border: 0;
+  color: var(--lt-gold-text); text-decoration: underline; font: inherit; cursor: pointer;
+}
+.checkout-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.checkout-step {
+  width: 100%; min-height: var(--touch-min); display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  border-radius: 10px; border: 1px solid var(--lt-line); background: transparent; color: var(--lt-ink); font-size: 0.85rem; text-align: left;
+}
+.checkout-step.is-current { background: var(--lt-ink); color: var(--color-gold-bright); border-color: var(--lt-ink); }
+.checkout-step:disabled { color: var(--lt-muted); cursor: default; }
+.checkout-step-n {
+  display: inline-grid; place-items: center; width: 22px; height: 22px; flex: none; border-radius: 50%;
+  background: #ddd3c2; color: var(--lt-ink); font-size: 0.75rem;
+}
+.checkout-step.is-current .checkout-step-n,
+.checkout-step.is-done .checkout-step-n { background: var(--lt-gold); color: var(--lt-ink); }
+.checkout-panel { display: flex; flex-direction: column; gap: 10px; }
+.checkout-heading { margin: 4px 0 0; font-family: var(--font-serif); font-weight: 400; font-size: 1.35rem; color: var(--lt-ink); }
+.checkout-help { margin: 0; color: var(--lt-ink-2); line-height: 1.55; }
+.checkout-choice {
+  display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 10px;
+  border: 1px solid var(--lt-line); background: var(--lt-card); cursor: pointer;
+}
+.checkout-choice.is-checked { border-color: var(--lt-ink); background: var(--lt-soft); }
+.checkout-choice.is-disabled { cursor: not-allowed; opacity: 0.7; }
+.checkout-choice input { width: 18px; height: 18px; flex: none; accent-color: var(--lt-ink); }
+.checkout-choice-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.checkout-choice-text span { font-size: 0.85rem; color: var(--lt-muted); }
+.checkout-choice-price { color: var(--lt-gold-text); font-weight: 600; white-space: nowrap; }
+.checkout-status { margin: 0; min-height: 1.4em; color: var(--lt-ink-2); }
+.checkout-summary { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 10px; background: var(--lt-card); border: 1px solid var(--lt-line); }
+.checkout-summary-row { display: flex; justify-content: space-between; gap: 12px; color: var(--lt-ink-2); }
+.checkout-summary-row.is-total { color: var(--lt-ink); font-size: 1.1rem; font-weight: 600; padding-top: 6px; border-top: 1px solid var(--lt-line); }
+.checkout-nav { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.checkout-nav .btn-gold { margin-left: auto; }
+
+/* Conta */
+.account-message { color: var(--lt-ink-2); }
+.account-message.is-error { color: var(--lt-danger); }
+.account-body a, .account-link { color: var(--lt-gold-text); }
+.account-field label { color: var(--lt-ink-2); font-size: 0.9rem; }
+.account-field input { background: #fff; color: var(--lt-ink); border-color: var(--lt-line); border-radius: 8px; }
+.account-card { background: var(--lt-card); border-color: var(--lt-line); border-radius: 12px; padding: 16px; }
+.account-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--lt-card); border: 1px solid var(--lt-line); }
+.account-tabs-wide { overflow-x: auto; }
+.account-tab {
+  flex: 1; min-height: var(--touch-min); padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--lt-ink-2); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.account-tab[aria-selected="true"] { background: var(--lt-ink); color: var(--color-gold-bright); }
+.account-lead { margin: 0; color: var(--lt-ink-2); }
+.account-benefits { margin: 0; padding-left: 1.2em; color: var(--lt-ink-2); display: grid; gap: 4px; }
+.account-hello { display: flex; align-items: center; gap: 12px; }
+.account-hello > span:last-child { display: flex; flex-direction: column; }
+.account-avatar {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--lt-ink); color: var(--color-gold-bright); font-family: var(--font-serif); font-size: 1.2rem;
+}
+.account-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.order-card { gap: 12px; }
+.order-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.order-head > div:first-child { display: flex; flex-direction: column; }
+.order-head-right { display: flex; align-items: center; gap: 10px; }
+.order-sub { font-size: 0.82rem; color: var(--lt-muted); }
+.order-total { color: var(--lt-gold-text); font-weight: 600; }
+.order-chip { font-size: 0.75rem; font-weight: 600; padding: 4px 10px; border-radius: 12px; white-space: nowrap; }
+.order-chip.is-waiting { background: #fbf1df; color: #7a4a06; }
+.order-chip.is-active { background: #dce9f2; color: #1f4a66; }
+.order-chip.is-done { background: #e3efe6; color: var(--lt-ok); }
+.order-chip.is-cancelled { background: #f6dcd6; color: var(--lt-danger); }
+.order-track { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.order-track li { display: flex; flex-direction: column; gap: 4px; font-size: 0.7rem; color: var(--lt-muted); }
+.order-track-bar { height: 4px; border-radius: 2px; background: #ddd3c2; }
+.order-track li.is-reached { color: var(--lt-ink); }
+.order-track li.is-reached .order-track-bar { background: var(--lt-gold); }
+.order-item { font-size: 0.88rem; color: var(--lt-ink-2); }
+.order-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+
+/* Resultado do pagamento */
+.pay-result { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.pay-result .order-card { width: 100%; text-align: left; }
+.pay-result-mark {
+  display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  border: 2px solid var(--lt-gold); color: var(--lt-gold-text); font-size: 1.8rem;
+}
+.pay-result.is-failed .pay-result-mark { border-color: var(--lt-danger); color: var(--lt-danger); }
+.pay-result-kicker { font-size: 0.75rem; letter-spacing: 0.2em; color: var(--lt-gold-text); }
+.pay-result-title { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: 1.5rem; }
+.pay-result p { margin: 0; color: var(--lt-ink-2); }
+
+@media (min-width: 1024px) {
+  .modal-panel { max-width: 480px; }
+}
+.pe-btn-primary { color: var(--color-gold-bright); }

@@ -20,6 +20,13 @@ const MESSAGES = {
   signup_disabled: 'O cadastro está temporariamente fechado.',
 };
 const MIN_PASSWORD = 12;
+const TRACK = ['Recebido', 'Pago', 'Em separação', 'Enviado', 'Entregue'];
+const REACH = { new: 1, paid: 2, preparing: 3, shipped: 4, delivered: 5 };
+const TABS = ['Meus pedidos', 'Endereços', 'Meus dados', 'Privacidade'];
+
+export function orderLabel(o) {
+  return o.status === 'new' && o.paymentStatus === 'pending' ? 'Aguardando pagamento' : (STATUS[o.status] ?? o.status);
+}
 let seq = 0;
 
 function el(tag, props = {}, ...children) {
@@ -140,15 +147,26 @@ export class AccountPanel {
     return b;
   }
 
+  authTabs(active) {
+    const bar = el('div', { class: 'account-tabs', role: 'tablist' });
+    for (const [label, go] of [['Entrar', () => this.showSignIn()], ['Criar conta', () => this.showSignUp()]]) {
+      const b = el('button', { type: 'button', role: 'tab', class: 'account-tab', 'aria-selected': String(label === active), text: label });
+      b.addEventListener('click', go);
+      bar.append(b);
+    }
+    return bar;
+  }
+
   showSignIn() {
     const email = field('E-mail', { type: 'email', autocomplete: 'email', required: '' });
     const password = field('Senha', { type: 'password', autocomplete: 'current-password', required: '' });
     this.show(
+      this.authTabs('Entrar'),
+      el('p', { class: 'account-lead', text: 'Entre para acompanhar seus pedidos e finalizar a compra.' }),
       this.form([email.node, password.node], 'Entrar', async () => {
         await this.service.signIn(email.input.value.trim(), password.input.value);
         await this.showHome();
       }),
-      this.link('Criar uma conta', () => this.showSignUp()),
       this.link('Esqueci minha senha', () => this.showForgot()));
   }
 
@@ -156,14 +174,17 @@ export class AccountPanel {
     const email = field('E-mail', { type: 'email', autocomplete: 'email', required: '' });
     const password = field(`Senha (mínimo ${MIN_PASSWORD} caracteres)`, { type: 'password', autocomplete: 'new-password', minlength: String(MIN_PASSWORD), required: '' });
     this.show(
+      this.authTabs('Criar conta'),
+      el('ul', { class: 'account-benefits' },
+        el('li', { text: 'Acompanhe seus pedidos do pagamento à entrega' }),
+        el('li', { text: 'Endereços salvos para comprar mais rápido' })),
       this.form([email.node, password.node], 'Criar conta', async () => {
         if (password.input.value.length < MIN_PASSWORD) throw new AccountError('weak_password');
         await this.service.signUp(email.input.value.trim(), password.input.value);
         this.showSignIn();
         // Mesma resposta para e-mail novo ou já cadastrado: não revela quem tem conta.
         this.say('Se o e-mail puder ser cadastrado, enviamos um link de confirmação. Confira também o spam.');
-      }),
-      this.link('Já tenho conta', () => this.showSignIn()));
+      }));
   }
 
   showForgot() {
@@ -198,39 +219,94 @@ export class AccountPanel {
       return;
     }
     if (!data.profile) { this.showProfile(data); return; }
+    this.data = data;
+    this.showTab(this.tab ?? 0);
+  }
 
-    const orders = data.orders.length
-      ? data.orders.map((o) => el('div', { class: 'account-card' },
-        el('strong', { text: `Pedido #${o.number} · ${o.status === 'new' && o.paymentStatus === 'pending' ? 'Aguardando pagamento' : (STATUS[o.status] ?? o.status)}` }),
-        el('span', { text: `${new Date(o.createdAt).toLocaleDateString('pt-BR')} · ${formatCentsToBRL(o.totalCents)}` }),
-        ...o.items.map((i) => el('span', { text: `${i.quantity} × ${i.name} · ${i.color} · ${i.size}` })),
-        ...(o.trackingCode ? [el('span', { text: `Rastreio: ${o.trackingCode}` }),
-          el('a', { href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Rastrear nos Correios' })] : [])))
-      : [el('p', { text: 'Você ainda não tem pedidos pela conta.' })];
+  orderCard(o) {
+    const reach = REACH[o.status] ?? 0;
+    const label = orderLabel(o);
+    const chip = o.status === 'cancelled' ? 'is-cancelled' : o.status === 'delivered' ? 'is-done' : reach >= 2 ? 'is-active' : 'is-waiting';
+    const card = el('div', { class: 'account-card order-card' },
+      el('div', { class: 'order-head' },
+        el('div', {}, el('strong', { text: `Pedido #${o.number}` }),
+          el('span', { class: 'order-sub', text: `${new Date(o.createdAt).toLocaleDateString('pt-BR')} · ${o.items.reduce((n, i) => n + i.quantity, 0)} peça(s)` })),
+        el('div', { class: 'order-head-right' }, el('span', { class: `order-chip ${chip}`, text: label }), el('span', { class: 'order-total', text: formatCentsToBRL(o.totalCents) }))));
+    if (o.status !== 'cancelled') {
+      card.append(el('ol', { class: 'order-track', 'aria-label': `Andamento: ${label}` },
+        ...TRACK.map((t, i) => el('li', { class: i < reach ? 'is-reached' : '' }, el('span', { class: 'order-track-bar', 'aria-hidden': 'true' }), el('span', { text: t })))));
+    }
+    card.append(...o.items.map((i) => el('span', { class: 'order-item', text: `${i.quantity} × ${i.name} · ${i.color} · ${i.size}` })));
+    if (o.trackingCode) {
+      card.append(el('div', { class: 'order-actions' },
+        el('span', { text: `Rastreio: ${o.trackingCode}` }),
+        el('a', { class: 'btn btn-gold', href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Rastrear nos Correios' })));
+    }
+    return card;
+  }
 
-    const addresses = data.addresses.map((a) => {
-      const remove = this.link('Excluir', () => this.run(remove, async () => {
-        await this.service.deleteAddress(a.id);
-        await this.showHome();
-      }));
-      return el('div', { class: 'account-card' },
-        el('strong', { text: a.recipient }),
-        el('span', { text: `${a.street}, ${a.number}${a.complement ? ` · ${a.complement}` : ''} · ${a.district}` }),
-        el('span', { text: `${a.city}/${a.state} · CEP ${a.cep.replace(/(\d{5})(\d{3})/, '$1-$2')}` }),
-        this.link('Editar', () => this.showAddress(a)), remove);
+  showTab(index) {
+    this.tab = index;
+    const data = this.data;
+    const nav = el('div', { class: 'account-tabs account-tabs-wide', role: 'tablist', 'aria-label': 'Seções da conta' });
+    TABS.forEach((label, i) => {
+      const b = el('button', { type: 'button', role: 'tab', class: 'account-tab', 'aria-selected': String(i === index), text: label });
+      b.addEventListener('click', () => this.showTab(i));
+      nav.append(b);
     });
-
-    this.show(
-      el('p', { text: `${data.profile.name} · ${data.email}` }),
+    const hello = el('div', { class: 'account-hello' },
+      el('span', { class: 'account-avatar', 'aria-hidden': 'true', text: (data.profile.name || '?').trim().charAt(0).toUpperCase() }),
+      el('span', {}, el('span', { class: 'order-sub', text: 'Olá,' }), el('strong', { text: data.profile.name })));
+    let content;
+    if (index === 0) {
+      content = data.orders.length ? data.orders.map((o) => this.orderCard(o)) : [el('p', { text: 'Você ainda não tem pedidos pela conta.' })];
+    } else if (index === 1) {
+      content = [...data.addresses.map((a) => {
+        const remove = this.link('Excluir', () => this.run(remove, async () => {
+          await this.service.deleteAddress(a.id);
+          await this.showHome();
+        }));
+        return el('div', { class: 'account-card' },
+          el('strong', { text: a.recipient }),
+          el('span', { text: `${a.street}, ${a.number}${a.complement ? ` · ${a.complement}` : ''} · ${a.district}` }),
+          el('span', { text: `${a.city}/${a.state} · CEP ${a.cep.replace(/(\d{5})(\d{3})/, '$1-$2')}` }),
+          el('div', { class: 'account-row' }, this.link('Editar', () => this.showAddress(a)), remove));
+      }), this.link('+ Adicionar endereço', () => this.showAddress(null))];
+    } else if (index === 2) {
+      content = [el('div', { class: 'account-card' }, el('strong', { text: data.profile.name }), el('span', { text: data.email }),
+        ...(data.profile.phone ? [el('span', { text: data.profile.phone })] : [])),
       this.link('Editar meus dados', () => this.showProfile(data)),
-      el('h3', { text: 'Meus pedidos' }), ...orders,
-      el('h3', { text: 'Endereços' }), ...addresses,
-      this.link('Adicionar endereço', () => this.showAddress(null)),
-      el('h3', { text: 'Privacidade' }),
-      el('a', { href: this.privacyUrl, target: '_blank', rel: 'noopener', text: 'Política de privacidade' }),
-      this.link('Baixar meus dados', () => this.exportData(data)),
-      this.link('Excluir minha conta', () => this.showDelete(data.email)),
-      this.link('Sair', () => this.signOut()));
+      this.link('Sair da conta', () => this.signOut())];
+    } else {
+      content = [
+        el('a', { href: this.privacyUrl, target: '_blank', rel: 'noopener', text: 'Política de privacidade' }),
+        el('div', { class: 'account-card' }, el('strong', { text: 'Baixar meus dados' }), el('span', { text: 'Um arquivo com sua conta, endereços e pedidos.' }), this.link('Baixar', () => this.exportData(data))),
+        el('div', { class: 'account-card' }, el('strong', { text: 'Excluir minha conta' }), el('span', { text: 'Pedidos são guardados sem o seu nome, por obrigação fiscal.' }), this.link('Excluir minha conta', () => this.showDelete(data.email)))];
+    }
+    this.show(hello, nav, ...content);
+  }
+
+  // Volta do Mercado Pago: tela de confirmação com o andamento do pedido.
+  async showPaymentResult(number, state) {
+    await this.showHome();
+    if (!this.data) return;
+    const order = this.data.orders.find((o) => String(o.number) === String(number));
+    const ok = state !== 'falhou';
+    const title = state === 'ok' ? 'Obrigado! Recebemos seu pagamento.' : state === 'pendente' ? 'Pedido recebido. Aguardando o pagamento.' : 'O pagamento não foi concluído.';
+    const text = state === 'ok' ? 'A confirmação pode levar alguns instantes. Você acompanha cada etapa aqui em Minha conta.'
+      : state === 'pendente' ? 'Assim que o Mercado Pago confirmar, o pedido segue para separação.'
+      : 'Nenhum valor foi cobrado. Você pode tentar de novo pela sacola.';
+    const follow = el('button', { type: 'button', class: 'btn btn-gold', text: 'Acompanhar meus pedidos' });
+    follow.addEventListener('click', () => this.showTab(0));
+    const shop = el('button', { type: 'button', class: 'btn btn-ghost', text: 'Continuar comprando' });
+    shop.addEventListener('click', () => this.close());
+    this.show(el('div', { class: `pay-result ${ok ? '' : 'is-failed'}` },
+      el('span', { class: 'pay-result-mark', 'aria-hidden': 'true', text: ok ? '✓' : '!' }),
+      el('span', { class: 'pay-result-kicker', text: `PEDIDO Nº ${number}` }),
+      el('h3', { class: 'pay-result-title', text: title }),
+      el('p', { text }),
+      ...(order ? [this.orderCard(order)] : []),
+      el('div', { class: 'account-row' }, follow, shop)));
   }
 
   showProfile(data) {
