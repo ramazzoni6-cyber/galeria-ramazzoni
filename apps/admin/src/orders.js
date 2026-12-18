@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { labelNodes } from './help.js';
 import { brl, parseMoney, toCsv } from './format.js';
 import { orderQuote } from './shipping.js';
 import { labelCard } from './labels.js';
@@ -29,7 +30,7 @@ let seq = 0;
 function field(label, tag, props = {}, ...children) {
   const id = `f${++seq}`;
   const input = el(tag, { id, ...props }, ...children);
-  return { input, nodes: [el('label', { for: id, text: label }), input] };
+  return { input, nodes: [...labelNodes(id, label), input] };
 }
 const options = (map, first) => [...(first ? [el('option', { value: '', text: first })] : []), ...Object.entries(map).map(([v, l]) => el('option', { value: v, text: l }))];
 const button = (text, onClick, cls) => {

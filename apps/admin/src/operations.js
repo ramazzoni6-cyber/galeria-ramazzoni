@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { labelNodes } from './help.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
 // Fase 7 — estações da galeria, usuários e auditoria. Só createElement/textContent (nunca innerHTML).
@@ -74,8 +75,8 @@ function stationCard(ctx, s, products) {
   });
   card.append(
     el('label', { for: prod.id, text: 'Produto' }), prod,
-    el('label', { for: color.id, text: 'Cor exibida' }), color,
-    el('label', { for: active.id, text: 'Estação ativa' }), active, save);
+    ...labelNodes(color.id, 'Cor exibida'), color,
+    ...labelNodes(active.id, 'Estação ativa'), active, save);
   return card;
 }
 

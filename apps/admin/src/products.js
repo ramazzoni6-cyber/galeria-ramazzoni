@@ -2,6 +2,7 @@ import { api, apiUpload } from './api.js';
 import { brl, parseMoney } from './format.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 import { MAX_FILE_BYTES } from './media.js';
+import { labelNodes } from './help.js';
 
 // Cadastro de produtos: um cartão (foto, nome, descrição, preço, estoque) e o catálogo ao lado.
 // O produto nasce como rascunho; publicar continua sendo feito na tela do produto.
@@ -31,9 +32,8 @@ function icon(name, cls = 'icon') {
 
 function field(id, label, { tag = 'input', required = true, ...attrs } = {}) {
   const input = el(tag, { id, name: id, ...attrs, ...(required ? { 'aria-required': 'true' } : {}) });
-  const lab = el('label', { for: id, text: label });
-  if (required) lab.append(el('span', { class: 'req', 'aria-hidden': 'true', text: ' *' }));
-  return { input, node: el('div', {}, lab, input) };
+  const star = required ? [el('span', { class: 'req', 'aria-hidden': 'true', text: ' *' })] : [];
+  return { input, node: el('div', {}, ...labelNodes(id, label, ...star), input) };
 }
 
 function dropzone(onError) {

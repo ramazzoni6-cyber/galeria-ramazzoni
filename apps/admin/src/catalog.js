@@ -8,6 +8,8 @@ import { paymentsView } from './payments.js';
 import { productsView } from './products.js';
 import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
+import { labelNodes } from './help.js';
+import { variantCard, variantsTitle } from './variants.js';
 import { MESSAGES, el, icon, messageFor } from './ui.js';
 
 // Catálogo (Fase 4): lista, rascunho, variantes e — somente para administrador — preço, disponibilidade e
@@ -15,17 +17,8 @@ import { MESSAGES, el, icon, messageFor } from './ui.js';
 
 const app = document.getElementById('app');
 const STATUS = { draft: 'Rascunho', published: 'Publicado', archived: 'Arquivado' };
-const AVAIL = { unknown: 'Não informado', in_stock: 'Em estoque', low_stock: 'Poucas unidades', out_of_stock: 'Esgotado' };
-const brl = (cents) => (cents == null ? '—' : (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }));
-
-// "199,90" -> 19990 (sem ponto flutuante). null se inválido.
-export function parseReais(text) {
-  const m = /^(\d{1,7})(?:,(\d{1,2}))?$/.exec(String(text).trim());
-  return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || 0) : null;
-}
-
 function field(id, label, attrs = {}, tag = 'input') {
-  return [el('label', { for: id, text: label }), el(tag, { id, name: id, ...attrs })];
+  return [...labelNodes(id, label), el(tag, { id, name: id, ...attrs })];
 }
 
 export function showCatalog({ role, onLogout, onSessionLost }) {
@@ -97,7 +90,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     frame(header('Produtos'), error, productsView({ isAdmin, guard, error, open: detail, reload: list }));
   }
 
-  async function detail(id, message = '') {
+  async function detail(id, message = '', saved = null) {
     current = 'Produtos';
     const error = el('p', { class: 'error', role: 'alert', text: message });
     const res = await api('GET', `/api/admin/products/${encodeURIComponent(id)}`).catch(() => null);
@@ -113,9 +106,16 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     nodes.push(publishChecklist({ productId: id, product, revision, variants, isAdmin }));
     nodes.push(publicationSection({ productId: id, product, revision, isAdmin, guard, error, reload }));
     nodes.push(revision && revision.state === 'draft' ? revisionForm(id, revision, error) : newRevisionBox(id, revision, error, reload));
-    nodes.push(el('h3', { text: 'Variantes' }));
-    if (!variants.length) nodes.push(el('p', { class: 'muted', text: 'Sem variantes.' }));
-    for (const v of variants) nodes.push(variantCard(v, error, reload));
+    nodes.push(...variantsTitle());
+    if (!variants.length) nodes.push(el('p', { class: 'muted', text: 'Nenhum tamanho cadastrado.' }));
+    for (const v of variants) {
+      nodes.push(variantCard(v, { isAdmin, guard, published: product.status === 'published', notice: saved?.id === v.id ? saved.text : '',
+        onSaved: async (variantId, text) => { // recarrega sem tirar a pessoa do lugar
+          const y = window.scrollY;
+          await detail(id, '', { id: variantId, text });
+          window.scrollTo(0, y);
+        } }));
+    }
     nodes.push(variantForm(id, error, reload));
     if (isAdmin) nodes.push(productShippingCard({ error, guard }, id));
     nodes.push(mediaSection({ productId: id, colors: [...new Set(variants.map((v) => v.colorId))], isAdmin, guard, error }));
@@ -166,60 +166,10 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     return form;
   }
 
-  function variantCard(v, error, reload) {
-    const lines = [
-      el('strong', { text: `${v.sku} · ${v.colorName} · ${v.size}${v.active ? '' : ' (inativa)'}` }),
-      el('p', { class: 'muted', text: `Preço: ${brl(v.priceCents)} · ${AVAIL[v.availability] ?? v.availability}${isAdmin ? ` · Estoque: ${v.stockQuantity ?? 0}` : ''}` }),
-    ];
-    const card = el('div', { class: 'card' }, ...lines);
-    if (!isAdmin) return card;
-
-    const act = async (method, path, body) => {
-      error.textContent = '';
-      const r = await api(method, path, body).catch(() => null);
-      if (!r) { error.textContent = MESSAGES.upstream_unavailable; return; }
-      if (guard(r)) return;
-      if (!r.ok) { error.textContent = messageFor(r); return; }
-      reload();
-    };
-    const base = `/api/admin/variants/${encodeURIComponent(v.id)}`;
-
-    const price = el('form', { novalidate: '', class: 'inline' },
-      ...field(`p-${v.id}`, 'Preço (R$)', { inputmode: 'decimal', placeholder: '199,90', value: v.priceCents == null ? '' : (v.priceCents / 100).toFixed(2).replace('.', ',') }),
-      ...field(`c-${v.id}`, 'Preço "de" (opcional)', { inputmode: 'decimal', value: v.compareAtPriceCents == null ? '' : (v.compareAtPriceCents / 100).toFixed(2).replace('.', ',') }),
-      el('button', { type: 'submit', text: 'Salvar preço' }));
-    price.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      const p = parseReais(price.elements[0].value);
-      const raw = price.elements[1].value.trim();
-      const c = raw === '' ? null : parseReais(raw);
-      if (p == null || (raw !== '' && c == null)) { error.textContent = MESSAGES.invalid_request; return; }
-      act('PUT', `${base}/price`, { priceCents: p, compareAtPriceCents: c });
-    });
-
-    const sel = el('select', { id: `a-${v.id}` }, ...Object.entries(AVAIL).map(([k, label]) => { const o = el('option', { value: k, text: label }); if (k === v.availability) o.selected = true; return o; }));
-    const avail = el('form', { novalidate: '', class: 'inline' }, el('label', { for: `a-${v.id}`, text: 'Disponibilidade' }), sel, el('button', { type: 'submit', text: 'Salvar' }));
-    avail.addEventListener('submit', (ev) => { ev.preventDefault(); act('PUT', `${base}/availability`, { availability: sel.value }); });
-
-    const stock = el('form', { novalidate: '', class: 'inline' },
-      ...field(`d-${v.id}`, 'Ajuste de estoque (+/−)', { inputmode: 'numeric', placeholder: '10 ou -2' }),
-      ...field(`r-${v.id}`, 'Motivo', { maxlength: '300' }),
-      el('button', { type: 'submit', text: 'Ajustar' }));
-    stock.addEventListener('submit', (ev) => {
-      ev.preventDefault();
-      const raw = stock.elements[0].value.trim();
-      const delta = /^-?\d{1,6}$/.test(raw) ? Number(raw) : NaN;
-      if (!Number.isInteger(delta) || delta === 0) { error.textContent = MESSAGES.invalid_request; return; }
-      act('POST', `${base}/stock`, { delta, reason: stock.elements[1].value });
-    });
-    card.append(price, avail, stock);
-    return card;
-  }
-
   function variantForm(id, error, reload) {
-    const btn = el('button', { type: 'submit', text: 'Adicionar variante' });
+    const btn = el('button', { type: 'submit', text: 'Adicionar tamanho' });
     const form = el('form', { novalidate: '', class: 'card' },
-      el('h3', { text: 'Nova variante' }),
+      el('h3', { text: 'Adicionar tamanho ou cor' }),
       ...field('sku', 'SKU', { maxlength: '64', required: '' }),
       ...field('colorId', 'Cor (identificador)', { maxlength: '40', required: '', placeholder: 'preto' }),
       ...field('colorName', 'Cor (nome)', { maxlength: '60', required: '' }),

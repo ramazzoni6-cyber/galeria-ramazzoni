@@ -7,8 +7,8 @@ import { MESSAGES, el, messageFor } from './ui.js';
 const REVISION_STATE = { draft: 'Rascunho', in_review: 'Em análise', approved: 'Aprovada (publicada)', superseded: 'Substituída' };
 const PROBLEM = {
   nome_obrigatorio: 'Falta o nome do produto.',
-  sem_variante_ativa: 'Cadastre ao menos uma variante ativa.',
-  variante_ativa_sem_preco: 'Há variante ativa sem preço (somente administrador define preço).',
+  sem_variante_ativa: 'Cadastre ao menos um tamanho ativo.',
+  variante_ativa_sem_preco: 'Há tamanho ativo sem preço (somente administrador define preço).',
   revisao_inexistente: 'Revisão não encontrada.',
 };
 function problemText(code) {
@@ -69,7 +69,7 @@ export function publicationSection({ productId, product, revision, isAdmin, guar
   }
   if (isAdmin && !archived) actions.append(...confirmed('Arquivar produto', 'Confirmar arquivamento', `/api/admin/products/${encodeURIComponent(productId)}/archive`, 'Produto arquivado e removido da vitrine.'));
   if (!isAdmin) wrap.append(el('p', { class: 'muted', text: 'Somente administradores publicam, devolvem ou arquivam.' }));
-  if (isAdmin && published) wrap.append(el('p', { class: 'muted', text: 'Preço, disponibilidade e estoque chegam à vitrine ao republicar.' }));
+  if (isAdmin && published) wrap.append(el('p', { class: 'muted', text: 'Mudou preço ou situação? Clique em "Republicar (atualizar vitrine)" para aparecer na loja. O estoque vale na hora.' }));
   wrap.append(actions, note, problems);
   return wrap;
 }

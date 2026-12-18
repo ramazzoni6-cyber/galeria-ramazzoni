@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { labelNodes } from './help.js';
 import { brl, parseMoney } from './format.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
@@ -20,7 +21,7 @@ let seq = 0;
 function field(label, tag, props = {}, ...children) {
   const id = `s${++seq}`;
   const input = el(tag, { id, ...props }, ...children);
-  return { input, nodes: [el('label', { for: id, text: label }), input] };
+  return { input, nodes: [...labelNodes(id, label), input] };
 }
 function button(text, onClick, cls) {
   const b = el('button', { type: 'button', text, ...(cls ? { class: cls } : {}) });
@@ -75,7 +76,7 @@ export function shippingView(ctx) {
     origin.input.value = originCep;
     const form = el('div', {});
     const active = methods.filter((m) => m.active);
-    const payable = active.filter((m) => m.kind === 'fixed' || m.kind === 'pickup').length;
+    const payable = active.filter((m) => m.kind !== 'correios' || correiosConfigured).length;
     const hasCorreios = active.some((m) => m.kind === 'correios');
     const stat = (level, title, text) => el('div', { class: `stat ${level}` }, el('strong', { text: title }), el('span', { text }));
     const tag = { correios: 'CR', fixed: 'R$', pickup: 'LJ' };
@@ -93,7 +94,7 @@ export function shippingView(ctx) {
     box.replaceChildren(
       el('div', { class: 'stats' },
         correiosConfigured ? stat('ok', 'Correios', 'Credenciais configuradas no servidor.') : stat(hasCorreios ? 'warn' : 'off', 'Correios', 'Sem credenciais no servidor: PAC e SEDEX não aparecem.'),
-        payable ? stat('ok', 'Pagável no site', `${payable} forma(s): frete fixo ou retirada.`) : stat('warn', 'Pagável no site', 'Nenhuma. Cadastre frete fixo ou retirada.'),
+        payable ? stat('ok', 'Pagável no site', `${payable} forma(s) de entrega.`) : stat('warn', 'Pagável no site', 'Nenhuma. Cadastre uma forma de entrega.'),
         originCep ? stat('ok', 'CEP de origem', originCep.replace(/^(\d{5})(\d{3})$/, '$1-$2')) : stat('warn', 'CEP de origem', 'Vazio: os Correios não calculam.')),
       el('div', { class: 'two-col' },
         el('section', { class: 'card' },
@@ -104,8 +105,8 @@ export function shippingView(ctx) {
             if (await call(ctx, 'PUT', '/api/admin/shipping/settings', { originCep: origin.input.value.trim() })) load();
           })),
           el('section', { class: 'card dark' }, el('h3', { text: 'Como o cliente paga o frete' }),
-            el('p', { text: 'Frete fixo e retirada na loja podem ser pagos pelo site, com o Mercado Pago.' }),
-            el('p', { text: 'PAC e SEDEX aparecem como cotação na sacola; por enquanto o pagamento deles segue pelo WhatsApp.' })))));
+            el('p', { text: 'O frete é pago no site junto com as peças, com o Mercado Pago.' }),
+            el('p', { text: 'PAC e SEDEX são calculados na hora pelo CEP do cliente. A retirada na loja é grátis.' })))));
   }
 
   load();

@@ -1,3 +1,4 @@
+import { labelNodes } from './help.js';
 import { api, apiUpload } from './api.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
@@ -85,7 +86,7 @@ export function mediaSection({ productId, colors, isAdmin, guard, error }) {
     return el('div', { class: 'photo' }, pic,
       el('div', { class: 'photo-body' },
         el('p', { class: 'muted', text: `${img.colorId} · ${img.role} · ${img.width}×${img.height}` }), status,
-        el('label', { for: `alt-${img.id}`, text: 'Texto alternativo' }), altIn, save, actions));
+        ...labelNodes(`alt-${img.id}`, 'Texto alternativo'), altIn, save, actions));
   }
 
   // ---- envio ----
@@ -97,8 +98,8 @@ export function mediaSection({ productId, colors, isAdmin, guard, error }) {
   const form = el('form', { novalidate: '' },
     el('label', { for: 'photo-file', text: 'Arquivo (JPEG, PNG ou WebP, até 15 MB)' }), file,
     el('label', { for: 'photo-color', text: 'Cor' }), colorSel,
-    el('label', { for: 'photo-role', text: 'Finalidade' }), roleSel,
-    el('label', { for: 'photo-alt', text: 'Texto alternativo' }), alt, send);
+    ...labelNodes('photo-role', 'Finalidade'), roleSel,
+    ...labelNodes('photo-alt', 'Texto alternativo'), alt, send);
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     error.textContent = ''; note.textContent = '';
@@ -119,7 +120,7 @@ export function mediaSection({ productId, colors, isAdmin, guard, error }) {
   });
 
   if (!colors.length) {
-    wrap.append(el('p', { class: 'muted', text: 'Crie ao menos uma variante (cor) antes de enviar fotos.' }));
+    wrap.append(el('p', { class: 'muted', text: 'Crie ao menos um tamanho e cor antes de enviar fotos.' }));
   } else {
     wrap.append(form);
   }

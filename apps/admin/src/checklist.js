@@ -11,8 +11,8 @@ export function checklistItems({ product, revision, variants = [], images = [], 
   const missingPhoto = colors.filter((c) => !withPhoto.has(c));
   const items = [
     { ok: Boolean(revision?.name), label: 'Nome do produto', hint: 'Preencha na revisão em rascunho, abaixo.' },
-    { ok: active.length > 0, label: 'Ao menos um tamanho ativo', hint: 'Adicione em "Variantes", abaixo.' },
-    { ok: active.length > 0 && active.every((v) => v.priceCents != null), label: 'Preço em todos os tamanhos', hint: 'Informe o preço em cada variante.' },
+    { ok: active.length > 0, label: 'Ao menos um tamanho ativo', hint: 'Adicione em "Tamanhos e cores", abaixo.' },
+    { ok: active.length > 0 && active.every((v) => v.priceCents != null), label: 'Preço em todos os tamanhos', hint: 'Informe o preço em cada tamanho.' },
     { ok: colors.length > 0 && !missingPhoto.length, label: 'Foto aprovada de cada cor', hint: missingPhoto.length ? `Aprove e publique a foto da cor ${missingPhoto.join(', ')} em "Fotos", abaixo.` : 'Envie e aprove uma foto em "Fotos", abaixo.' },
   ];
   if (isAdmin) {
