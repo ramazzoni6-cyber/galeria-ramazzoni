@@ -1,5 +1,4 @@
-import { BRAND_INFO } from '../data/products.js';
-import { buildWhatsAppCheckoutUrl, formatCentsToBRL } from '../utils/Formatters.js';
+import { formatCentsToBRL } from '../utils/Formatters.js';
 
 import { Checkout } from './Checkout.js';
 import { PaymentInfo } from './PaymentInfo.js';
@@ -25,9 +24,8 @@ export class ShoppingBag {
     const api = shippingApiUrl(import.meta.env?.VITE_SHIPPING_API_URL);
     this.shipping = api ? new ShippingQuote(api) : null;
     this.payment = api ? new PaymentInfo(api) : null;
-    // Pagamento pelo site: só liga se o servidor informar que o Mercado Pago está ativo.
     this.checkout = api && account ? new Checkout({ apiUrl: api, account, onSignIn }) : null;
-    this.checkout?.init().then((on) => { if (on && this.opened) this.render(false); });
+    this.checkout?.init(); // já acorda o servidor; a finalização espera a resposta se precisar
 
     this.unsubscribe = this.bagStore.subscribe(() => {
       if (this.opened) {
@@ -48,11 +46,11 @@ export class ShoppingBag {
     return this.opened;
   }
 
-  // view: 'bag' (sacola) ou 'checkout' (finalizar compra em etapas, se o pagamento pelo site estiver ligado).
+  // view: 'bag' (sacola) ou 'checkout' (finalizar compra em etapas).
   open(view = 'bag') {
     if (!this.opened) this.returnFocusEl = document.activeElement;
     this.opened = true;
-    this.view = view === 'checkout' && this.checkout?.enabled ? 'checkout' : 'bag';
+    this.view = view === 'checkout' && this.checkout ? 'checkout' : 'bag';
     if (this.view === 'checkout') this.checkout.reset();
     if (typeof this.onOpenStateChange === 'function') {
       this.onOpenStateChange(true);
@@ -101,7 +99,7 @@ export class ShoppingBag {
     const title = document.createElement('h2');
     title.id = 'bag-modal-title';
     title.className = 'modal-title';
-    const inCheckout = this.view === 'checkout' && this.checkout?.enabled && snapshot.items.length > 0;
+    const inCheckout = this.view === 'checkout' && this.checkout && snapshot.items.length > 0;
     title.textContent = inCheckout ? 'Finalizar compra' : `Sua sacola (${snapshot.totalItems})`;
 
     const closeBtn = document.createElement('button');
@@ -117,15 +115,13 @@ export class ShoppingBag {
     const body = document.createElement('div');
     body.className = 'modal-body';
 
-    const checkoutData = buildWhatsAppCheckoutUrl(snapshot.items, BRAND_INFO.whatsappCheckoutUrl);
-
     if (inCheckout) {
       const backBtn = document.createElement('button');
       backBtn.type = 'button';
       backBtn.className = 'checkout-link';
       backBtn.textContent = '← Voltar à sacola';
       backBtn.addEventListener('click', () => { this.view = 'bag'; this.render(false); });
-      body.append(backBtn, this.checkout.render(snapshot.items, { whatsappUrl: checkoutData.valid ? checkoutData.url : '' }));
+      body.append(backBtn, this.checkout.render(snapshot.items));
       dialog.append(header, body);
       backdrop.appendChild(dialog);
       this.container.appendChild(backdrop);
@@ -240,45 +236,19 @@ export class ShoppingBag {
     footer.appendChild(subtotalRow);
     if (this.payment && snapshot.items.length) footer.appendChild(this.payment.render());
 
-    const canPayOnSite = Boolean(this.checkout?.enabled && snapshot.items.length);
-    if (canPayOnSite) {
-      const go = document.createElement('button');
-      go.type = 'button';
-      go.className = 'btn btn-gold bag-checkout-btn';
-      go.textContent = 'Finalizar compra';
-      go.addEventListener('click', () => { this.checkout.reset(); this.view = 'checkout'; this.render(true); });
-      footer.appendChild(go);
-      if (checkoutData.valid && checkoutData.url) {
-        const wa = document.createElement('a');
-        Object.assign(wa, { href: checkoutData.url, target: '_blank', rel: 'noopener noreferrer', className: 'bag-whatsapp-link', textContent: 'Prefiro finalizar pelo WhatsApp' });
-        footer.appendChild(wa);
-      }
-    } else if (checkoutData.valid && checkoutData.url) {
-      const checkoutLink = document.createElement('a');
-      checkoutLink.href = checkoutData.url;
-      checkoutLink.target = '_blank';
-      checkoutLink.rel = 'noopener noreferrer';
-      checkoutLink.className = 'btn btn-gold bag-checkout-btn';
-      checkoutLink.textContent = 'Finalizar compra';
-      checkoutLink.setAttribute(
-        'aria-label',
-        'Finalizar compra e enviar pedido para confirmação no WhatsApp da Ramazzoni'
-      );
-      footer.appendChild(checkoutLink);
-    } else {
-      const disabledBtn = document.createElement('button');
-      disabledBtn.type = 'button';
-      disabledBtn.className = 'btn btn-gold bag-checkout-btn';
-      disabledBtn.disabled = true;
-      disabledBtn.textContent = 'Finalizar compra';
-      footer.appendChild(disabledBtn);
-    }
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'btn btn-gold bag-checkout-btn';
+    go.textContent = 'Finalizar compra';
+    go.disabled = !this.checkout || !snapshot.items.length;
+    go.addEventListener('click', () => { this.checkout.reset(); this.view = 'checkout'; this.render(true); });
+    footer.appendChild(go);
 
     const checkoutNote = document.createElement('p');
     checkoutNote.className = 'product-card-price-note';
-    checkoutNote.textContent = canPayOnSite
+    checkoutNote.textContent = this.checkout
       ? 'Frete e pagamento na próxima etapa. Pagamento seguro pelo Mercado Pago.'
-      : 'Ao finalizar, você será direcionado ao WhatsApp oficial para confirmação do pedido.';
+      : 'O pagamento está indisponível no momento. Tente de novo mais tarde.';
     if (snapshot.items.length) footer.appendChild(checkoutNote);
 
     dialog.append(header, body, footer);

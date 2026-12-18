@@ -8,8 +8,6 @@ import {
   validateProductSelection,
 } from '../../src/utils/Validation.js';
 import {
-  buildWhatsAppCheckoutUrl,
-  buildWhatsAppOrderMessage,
   formatBagCountLabel,
   formatCentsToBRL,
   formatStationCode,
@@ -128,30 +126,4 @@ test('QualityManager inicia conservador e aplica histerese antes de mudar perfil
   qm.evaluate({ ready: true, fps: 30, avgFrameMs: 33.3 }, 9000);
   qm.evaluate({ ready: true, fps: 30, avgFrameMs: 33.3 }, 10800);
   assert.equal(qm.getProfile().id, 'balanced');
-});
-
-test('WhatsApp checkout gera mensagem exata e URL HTTPS validada para wa.me', () => {
-  const items = [
-    {
-      name: 'Moletom Gola',
-      size: 'M',
-      colorLabel: 'Preto Ônix',
-      quantity: 1,
-    },
-  ];
-
-  const expectedMessage =
-    'Olá vim pelo site e finalizei minha compra, estou enviando as informações do meu pedido para confirmação:\n\n- Moletom Gola\n- M\n- Preto Ônix';
-
-  assert.equal(buildWhatsAppOrderMessage(items), expectedMessage);
-
-  const checkout = buildWhatsAppCheckoutUrl(items, 'https://wa.me/5516994299448');
-  assert.equal(checkout.valid, true);
-  assert.ok(checkout.url.startsWith('https://wa.me/5516994299448?text='));
-
-  const parsed = new URL(checkout.url);
-  assert.equal(parsed.searchParams.get('text'), expectedMessage);
-
-  // Sacola vazia não gera link
-  assert.equal(buildWhatsAppCheckoutUrl([], 'https://wa.me/5516994299448').valid, false);
 });

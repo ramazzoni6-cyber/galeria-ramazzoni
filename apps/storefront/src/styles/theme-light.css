@@ -89,7 +89,6 @@ body.is-catalog-mode .fallback-catalog { background: var(--lt-bg); color: var(--
 .qty-btn { background: #fff; color: var(--lt-ink); border-color: var(--lt-line); }
 .remove-btn { color: var(--lt-danger); }
 .bag-subtotal-value { color: var(--lt-ink); }
-.bag-whatsapp-link { display: block; text-align: center; margin-bottom: 10px; font-size: 0.9rem; }
 .shipping-row input { background: #fff; color: var(--lt-ink); }
 
 /* Finalizar compra em etapas */

@@ -47,3 +47,19 @@ test('frete fixo, retirada e Correios podem ser pagos pelo site', async () => {
   assert.equal(isPayableOption({ kind: 'outro' }), false);
   assert.equal(isPayableOption(undefined), false);
 });
+
+test('servidor dormindo: uma consulta por vez e nova tentativa depois da falha', async () => {
+  const { Checkout } = await import('../../src/ui/Checkout.js');
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls += 1; if (calls === 1) throw new Error('rede'); return { ok: true, json: async () => ({ enabled: true }) }; };
+  try {
+    const c = new Checkout({ apiUrl: 'https://api.invalid', account: {} });
+    assert.deepEqual(await Promise.all([c.init(), c.init()]), [false, false]);
+    assert.equal(calls, 1);
+    assert.equal(await c.init(), true);
+    assert.equal(c.enabled, true);
+  } finally {
+    globalThis.fetch = real;
+  }
+});

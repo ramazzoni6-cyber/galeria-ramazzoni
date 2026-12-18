@@ -23,15 +23,15 @@ const MESSAGES = {
   validation_failed: 'Uma das peças da sacola não está à venda. Remova-a e tente de novo.',
   invalid_request: 'Uma das peças da sacola não está à venda. Remova-a e tente de novo.',
   upstream_unavailable: 'O servidor da loja não respondeu. Tente de novo em instantes.',
-  price_required: 'Uma das peças está sem preço cadastrado. Avise a loja pelo WhatsApp.',
+  price_required: 'Uma das peças está sem preço cadastrado e não pode ser comprada agora.',
   not_found: 'O endereço ou a forma de envio não foi encontrado. Volte e escolha de novo.',
-  forbidden: 'Sua conta não tem permissão para pagar pelo site. Avise a loja pelo WhatsApp.',
+  forbidden: 'Sua conta não tem permissão para pagar pelo site.',
 };
 
 // Peças do catálogo de exemplo (sem cadastro no painel) não podem ser compradas pelo site.
 const PUBLISHED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isSellable = (item) => PUBLISHED_ID.test(String(item?.productId ?? ''));
-const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo ou finalize pelo WhatsApp.';
+const GENERIC = 'Não foi possível iniciar o pagamento. Tente de novo em instantes.';
 
 export function isPaymentUrl(value) {
   try {
@@ -94,20 +94,47 @@ export class Checkout {
     this.options = [];
   }
 
-  async init() {
-    this.enabled = await loadCheckoutConfig(this.apiUrl);
-    return this.enabled;
+  // Uma consulta por vez: quem chamar durante a espera recebe a mesma resposta.
+  init() {
+    this.pending ??= loadCheckoutConfig(this.apiUrl).then((on) => {
+      this.enabled = on;
+      this.pending = null;
+      return on;
+    });
+    return this.pending;
   }
 
-  // Devolve a finalização em etapas ou null (quando desligado). Chamar só depois de init().
-  render(items, { whatsappUrl = '' } = {}) {
-    if (!this.enabled || !this.account || !items.length) return null;
+  // Devolve a finalização em etapas. Se o servidor ainda não respondeu, espera por ele aqui mesmo.
+  render(items) {
     const box = el('div', 'checkout-box');
+    if (this.enabled) this.paint(box, items);
+    else this.connect(box, items);
+    return box;
+  }
+
+  // O servidor pode estar "dormindo" e levar até um minuto para responder.
+  async connect(box, items) {
+    const status = el('p', 'checkout-status', 'Preparando o pagamento… Isso pode levar até 1 minuto.');
+    status.setAttribute('role', 'status');
+    box.replaceChildren(status);
+    if (await this.init()) {
+      box.replaceChildren();
+      this.paint(box, items);
+      return;
+    }
+    const retry = el('button', 'btn btn-gold bag-checkout-btn', 'Tentar de novo');
+    retry.type = 'button';
+    retry.addEventListener('click', () => this.connect(box, items));
+    status.textContent = 'Não consegui abrir o pagamento agora. Sua sacola continua salva.';
+    box.append(retry);
+  }
+
+  paint(box, items) {
     const samples = items.filter((i) => !isSellable(i));
     if (samples.length) {
       box.append(el('h3', 'checkout-heading', 'Peça ainda não disponível'),
         el('p', 'checkout-help', `${[...new Set(samples.map((i) => i.name))].join(', ')} é peça de exemplo da galeria e ainda não está à venda pelo site. Volte à sacola e remova para continuar.`));
-      return box;
+      return;
     }
     if (!this.account.hasSession()) {
       const btn = el('button', 'btn btn-gold bag-checkout-btn', 'Entrar ou criar conta');
@@ -115,16 +142,15 @@ export class Checkout {
       btn.addEventListener('click', () => this.onSignIn?.());
       box.append(el('h3', 'checkout-heading', 'Entre para finalizar'),
         el('p', 'checkout-help', 'Para pagar pelo site você precisa de uma conta. Assim você acompanha o pedido do pagamento à entrega.'), btn);
-      return box;
+      return;
     }
     const status = el('p', 'checkout-status', 'Carregando seus endereços…');
     status.setAttribute('role', 'status');
     box.append(status);
-    this.fill(box, status, items, whatsappUrl);
-    return box;
+    this.fill(box, status, items);
   }
 
-  async fill(box, status, items, whatsappUrl) {
+  async fill(box, status, items) {
     let data;
     try {
       data = await this.account.load();
@@ -207,10 +233,11 @@ export class Checkout {
           box.replaceChildren(stepper, status);
           try {
             this.options = (await requestQuote(this.apiUrl, address.cep, items)).options ?? [];
+            this.quoteKey = key;
           } catch {
             this.options = [];
+            this.quoteKey = ''; // falhou: calcula de novo na próxima vez
           }
-          this.quoteKey = key;
           status.textContent = '';
         }
         const payable = this.options.filter(isPayableOption);
@@ -219,18 +246,17 @@ export class Checkout {
           const ok = isPayableOption(o);
           const days = o.days == null ? '' : `Chega em até ${o.days} ${o.days === 1 ? 'dia útil' : 'dias úteis'}`;
           const c = choice('method', o.id, ok && o.id === this.methodId, o.name,
-            ok ? (days || (o.kind === 'pickup' ? 'Retire na loja em Franca/SP' : 'Entrega com valor fixo')) : `${days ? `${days} · ` : ''}pagamento deste frete pelo WhatsApp`,
+            ok ? (days || (o.kind === 'pickup' ? 'Retire na loja em Franca/SP' : 'Entrega com valor fixo')) : `${days ? `${days} · ` : ''}indisponível para pagamento no site`,
             price(o.priceCents), !ok);
           c.input.addEventListener('change', () => { this.methodId = o.id; draw(); });
           panel.append(c.label);
         }
         if (!payable.length) {
-          panel.append(el('p', 'checkout-help', 'Nenhuma forma de envio deste endereço pode ser paga pelo site ainda.'));
-          if (whatsappUrl) {
-            const wa = el('a', 'btn btn-gold bag-checkout-btn', 'Finalizar pelo WhatsApp');
-            Object.assign(wa, { href: whatsappUrl, target: '_blank', rel: 'noopener noreferrer' });
-            panel.append(wa);
-          }
+          panel.append(el('p', 'checkout-help', 'Não consegui calcular o frete para este endereço agora.'));
+          const retry = el('button', 'btn btn-gold', 'Calcular de novo');
+          retry.type = 'button';
+          retry.addEventListener('click', () => { this.quoteKey = ''; draw(); });
+          nav.append(retry);
         } else {
           const next = el('button', 'btn btn-gold', 'Continuar');
           next.type = 'button';

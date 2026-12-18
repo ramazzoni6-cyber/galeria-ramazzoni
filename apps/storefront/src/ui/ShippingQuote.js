@@ -8,7 +8,7 @@ export function shippingApiUrl(value) {
   return /^https?:\/\/[^\s/]+$/.test(url) ? url : null;
 }
 
-const FALLBACK = 'O frete será informado no atendimento pelo WhatsApp.';
+const FALLBACK = 'Não consegui calcular o frete agora. Tente de novo em instantes.';
 
 export async function requestQuote(apiUrl, cep, items, fetchImpl = (...a) => fetch(...a)) {
   const res = await fetchImpl(`${apiUrl}/api/shipping/quote`, {
@@ -70,7 +70,7 @@ export class ShippingQuote {
       try {
         const data = await requestQuote(this.apiUrl, this.cep, items);
         this.lines = data.options.map((o) => `${o.name}: ${o.priceCents === 0 ? 'grátis' : formatCentsToBRL(o.priceCents)}${o.days == null ? '' : ` · até ${o.days} dia(s)`}`);
-        if (!this.lines.length || data.partial) this.lines.push(this.lines.length ? 'Outras opções podem ser informadas no atendimento.' : FALLBACK);
+        if (!this.lines.length || data.partial) this.lines.push(this.lines.length ? 'Algumas formas de envio não responderam agora.' : FALLBACK);
       } catch {
         this.lines = [FALLBACK];
       }
