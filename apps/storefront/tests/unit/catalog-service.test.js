@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PRODUCTS, applyRemoteProducts } from '../../src/data/products.js';
-import { buildRemoteStationMap, loadRemoteCatalog, mapMedia, mapRemoteProduct, mediaUrl } from '../../src/data/CatalogService.js';
+import { buildRemoteStationMap, loadRemoteCatalog, mapMedia, mapRemoteProduct, mediaUrl, sortSizes } from '../../src/data/CatalogService.js';
 
 const BASE = 'http://127.0.0.1:54321/storage/v1/object/public/media-public';
 const dir = 'products/aaa/bbb/ccc111';
@@ -103,4 +103,14 @@ test('applyRemoteProducts troca só a estação indicada', () => {
   assert.equal(PRODUCTS[0].id, before[0].id);
   assert.equal(PRODUCTS.length, 5);
   PRODUCTS[1] = before[1]; // restaura para os demais testes
+});
+
+test('tamanhos aparecem do menor para o maior, e não em ordem alfabética', () => {
+  assert.deepEqual(sortSizes(['G', 'GG', 'M', 'P']), ['P', 'M', 'G', 'GG']);
+  assert.deepEqual(sortSizes(['42', '38', '100', '40']), ['38', '40', '42', '100']);
+  assert.deepEqual(sortSizes(['Único', 'gg', 'PP']), ['PP', 'gg', 'Único']);
+  const p = payload();
+  p.variants = ['G', 'GG', 'M', 'P'].map((size) => ({ ...p.variants[0], size, sku: `T-${size}` }));
+  const base = { stationIndex: 1, stationCode: '01', gallerySide: 'left' };
+  assert.deepEqual(mapRemoteProduct(p, base, 'https://x.supabase.co/storage/v1/object/public/media-public/')?.sizes, ['P', 'M', 'G', 'GG']);
 });

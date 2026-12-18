@@ -63,6 +63,21 @@ export function mapMedia(item, base, index) {
   };
 }
 
+// O banco entrega os tamanhos em ordem alfabética (G, GG, M, P); a loja mostra do menor para o maior.
+const SIZE_ORDER = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'XGG', 'EG', 'EGG', 'G1', 'G2', 'G3', 'G4', 'G5'];
+const sizeRank = (size) => {
+  const key = size.trim().toUpperCase();
+  const i = SIZE_ORDER.indexOf(key);
+  if (i >= 0) return i;
+  return /^\d+$/.test(key) ? 100 + Number(key) : Infinity; // numéricos (38, 40) e, por fim, os demais (Único)
+};
+export function sortSizes(sizes) {
+  return [...sizes].sort((a, b) => {
+    const [x, y] = [sizeRank(a), sizeRank(b)];
+    return x === y ? 0 : x < y ? -1 : 1;
+  });
+}
+
 // Projeção pública + produto estático da estação → produto no formato da loja. null = não usar.
 export function mapRemoteProduct(payload, base, mediaBase) {
   try {
@@ -118,7 +133,7 @@ export function mapRemoteProduct(payload, base, mediaBase) {
       isProvisionalPrice: false,
       isProvisionalPhoto: false,
       provisionalBadge: null,
-      colors, sizes, variants, mediaSets,
+      colors, sizes: sortSizes(sizes), variants, mediaSets,
       composition: orNull(payload.composition, 500),
       origin: orNull(payload.origin, 200),
       care: Array.isArray(payload.care) ? payload.care.filter((c) => isStr(c, 200)).slice(0, 20) : [],
