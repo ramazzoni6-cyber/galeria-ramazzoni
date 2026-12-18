@@ -251,11 +251,11 @@ select is((select count(*) from pg_policies
             where schemaname = 'storage' and tablename = 'objects'
               and policyname like 'media\_%' and cmd in ('UPDATE', 'ALL')),
           0::bigint, 'nenhuma política de UPDATE nos buckets de mídia (arquivos nunca são sobrescritos)');
--- Fase 5: única exceção, o administrador remove derivados do bucket público ao despublicar.
+-- Exceções: o administrador remove derivados públicos ao despublicar e arquivos privados de fotos já excluídas.
 select is((select string_agg(policyname, ',' order by policyname) from pg_policies
             where schemaname = 'storage' and tablename = 'objects'
               and policyname like 'media\_%' and cmd = 'DELETE'),
-          'media_public_admin_delete', 'única exclusão permitida: administrador, bucket público');
+          'media_private_admin_delete_orphans,media_public_admin_delete', 'exclusões permitidas: só administrador (privado: apenas fotos já excluídas)');
 select ok((select count(*) from storage.objects where bucket_id = 'media-private') >= 1, 'editor lê o bucket privado');
 reset role;
 

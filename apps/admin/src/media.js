@@ -68,6 +68,7 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
       load();
     });
 
+    const problem = el('p', { class: 'error', role: 'alert' });
     const actions = el('div', { class: 'row' }, up, down);
     if (isAdmin) {
       const b = el('button', { type: 'button', text: img.published ? 'Despublicar' : 'Aprovar e publicar' });
@@ -80,12 +81,26 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
         if (!res.ok) { fail(res); return; }
         load();
       });
-      actions.append(b);
+      const del = el('button', { type: 'button', class: 'secondary danger', text: 'Excluir foto' });
+      del.addEventListener('click', async () => {
+        if (!window.confirm(`Excluir esta foto (${img.alt})?${img.published ? ' Ela também sai da loja.' : ''} Não dá para desfazer.`)) return;
+        error.textContent = ''; note.textContent = ''; problem.textContent = '';
+        del.disabled = true;
+        const res = await api('DELETE', `/api/admin/images/${encodeURIComponent(img.id)}`).catch(() => null);
+        del.disabled = false;
+        if (!res?.ok) {
+          if (!res || !guard(res)) problem.textContent = res ? messageFor(res) : MESSAGES.upstream_unavailable;
+          return;
+        }
+        note.textContent = 'Foto excluída.';
+        load();
+      });
+      actions.append(b, del);
     }
     return el('div', { class: 'photo' }, pic,
       el('div', { class: 'photo-body' },
         el('p', { class: 'muted', text: `${colors.find((c) => c.id === img.colorId)?.name ?? img.colorId} · ${roleName(img.role)} · ${img.width}×${img.height}` }), status,
-        ...labelNodes(`alt-${img.id}`, 'Texto alternativo'), altIn, save, actions));
+        ...labelNodes(`alt-${img.id}`, 'Texto alternativo'), altIn, save, actions, problem));
   }
 
   // ---- aprovar todas ----

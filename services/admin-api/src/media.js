@@ -252,4 +252,23 @@ export function registerMediaRoutes({ route, gotrue, ok, log, rl, config }) {
       return ok(200, { ok: true });
     },
   });
+
+  // ---- excluir --------------------------------------------------------------------------------
+  staff('DELETE', '/api/admin/images/:id', {
+    role: 'admin',
+    handler: async (ctx) => {
+      const id = requireUuid(ctx.params.id);
+      const tk = ctx.session.accessToken;
+      const row = one(await gotrue.rest(tk, 'GET', `product_images?id=eq.${id}&select=object_key,derivatives`));
+      if (!row) throw new HttpError(404, 'not_found');
+      await gotrue.rpc(tk, 'delete_image', { p_image_id: id }); // o banco recusa a última foto de cor publicada
+      // A foto já não existe no banco; a remoção dos arquivos é compensatória.
+      const folder = dirOf(row.object_key);
+      const clean = (bucket, paths) => gotrue.storageRemove(tk, bucket, paths).catch(() => log('delete_cleanup_failed', { image: id, bucket }));
+      if (Array.isArray(row.derivatives) && row.derivatives.length) await clean('media-public', row.derivatives.map((d) => d.path));
+      await clean('media-private', [row.object_key, `${folder}/thumb-240.webp`, `${folder}/preview-768.webp`]);
+      audit('image_deleted', ctx, { image: id });
+      return ok(200, { ok: true });
+    },
+  });
 }

@@ -179,6 +179,14 @@ try {
   const w2 = rec2.derivs.find((d) => d.format === 'webp' && d.w === 1200);
   check('despublicar: arquivos públicos removidos', (await fetch(`${URL_}/storage/v1/object/public/media-public/${w2.path}`)).status >= 400);
   check('despublicada: prévia publicada → 404', (await ed.get(`/api/admin/images/${imgId}/file?v=published`)).status === 404);
+
+  // ---- excluir -----------------------------------------------------------------------------------
+  const early = await rawStorage(tk.aal2, 'DELETE', 'object/media-private', { body: JSON.stringify({ prefixes: [origKey] }), type: 'application/json' });
+  check('original de foto cadastrada segue protegido', (await rawStorage(SECRET, 'GET', `object/media-private/${origKey}`)).status === 200, `${early.status}`);
+  check('editor não exclui foto', (await ed.call('DELETE', `/api/admin/images/${imgId}`)).status === 403);
+  const del = await ad.call('DELETE', `/api/admin/images/${imgId}`);
+  check('administrador exclui a foto', del.status === 200 && sql(`select count(*) from public.product_images where id = '${imgId}'`).trim() === '0', `${del.status}`);
+  check('arquivo original removido do bucket privado', (await rawStorage(SECRET, 'GET', `object/media-private/${origKey}`)).status >= 400);
 } catch (e) {
   check('execução sem exceção', false, String(e?.stack ?? e).slice(0, 400));
 } finally {

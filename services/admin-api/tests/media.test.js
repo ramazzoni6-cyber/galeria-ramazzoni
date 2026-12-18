@@ -69,6 +69,11 @@ function fakeDb(up) {
       Object.assign(row, { approved: false, public_path: null, derivatives: null });
       return { status: 204 };
     }
+    if (path === 'rpc/delete_image') {
+      if (db.lastPhoto) return { status: 400, data: { code: '22023', message: 'color_would_lose_photo' } };
+      db.images = db.images.filter((r) => r.id !== e.body.p_image_id);
+      return { status: 204 };
+    }
     return { status: 200, data: [] };
   };
   return db;
@@ -291,6 +296,37 @@ test('despublicar: RPC + remoção dos arquivos públicos; editor não pode', as
   assert.equal(keys(up, 'media-public').length, 0);
   assert.equal(up.db.images[0].approved, false);
   assert.equal(up.db.images[0].public_path, null);
+});
+
+test('excluir: apaga a foto e só os arquivos dela; editor não pode', async () => {
+  const { app, up } = await setup();
+  const ed = await session(app, 'editor@teste.invalid');
+  const keep = (await ed.upload(Q, await jpeg())).json.image.id;
+  const dup = (await ed.upload(Q, await jpeg())).json.image.id;
+  const ad = await session(app, 'admin@teste.invalid');
+  await ad.call('POST', `/api/admin/images/${dup}/approve`, {});
+  const before = keys(up, 'media-private').length;
+  assert.equal((await ed.call('DELETE', `/api/admin/images/${dup}`)).status, 403);
+  assert.equal(up.db.images.length, 2);
+  const r = await ad.call('DELETE', `/api/admin/images/${dup}`);
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(up.db.images.map((x) => x.id), [keep]);
+  assert.equal(keys(up, 'media-public').length, 0);
+  assert.equal(keys(up, 'media-private').length, before / 2, 'os arquivos da outra foto ficam');
+  assert.ok(up.storage.has(`media-private/${up.db.images[0].object_key}`));
+  assert.equal((await ad.call('DELETE', `/api/admin/images/${dup}`)).status, 404);
+});
+
+test('excluir: última foto de cor publicada é recusada e nenhum arquivo é apagado', async () => {
+  const { app, up } = await setup();
+  const ad = await session(app, 'admin@teste.invalid');
+  const id = (await ad.upload(Q, await jpeg())).json.image.id;
+  await ad.call('POST', `/api/admin/images/${id}/approve`, {});
+  up.db.lastPhoto = true;
+  const files = up.storage.size;
+  const r = await ad.call('DELETE', `/api/admin/images/${id}`);
+  assert.deepEqual([r.status, r.json.error], [409, 'color_would_lose_photo']);
+  assert.equal(up.storage.size, files);
 });
 
 test('visualização protegida: thumb/prévia/publicada passam pelo BFF, sem cache e sem URL de storage', async () => {

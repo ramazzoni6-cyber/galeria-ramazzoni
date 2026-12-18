@@ -266,3 +266,6 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
 .shell .pick-top button { flex: none; margin: 0; min-height: 36px; padding: 0 .75rem; font-size: .85rem; }
 .pick-state { margin: .35rem 0 0; font-size: .85rem; color: var(--gold); }
 .pick-state:empty { display: none; }
+.shell button.danger { color: #8f1d1d; border-color: #c99; }
+.shell button.danger:hover { background: #f8e9e7; }
+.shell .photo-body .row button { margin-left: 0; }
