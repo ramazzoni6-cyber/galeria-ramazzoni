@@ -51,10 +51,15 @@ const customerSpec = {
 };
 
 const customer = (r) => r && ({ id: r.id, name: r.name, email: r.email, phone: r.phone, notes: r.notes, createdAt: r.created_at });
+const returnOf = (r) => {
+  const x = [r.order_returns ?? []].flat()[0];
+  return x ? { kind: x.kind, status: x.status, reason: x.reason, message: x.message, requestedAt: x.requested_at } : null;
+};
 const order = (r) => ({
   id: r.id, number: r.number, status: r.status, channel: r.channel, subtotalCents: r.subtotal_cents,
   shippingCents: r.shipping_cents, totalCents: r.total_cents, trackingCode: r.tracking_code, createdAt: r.created_at,
   customerId: r.customer_id, customerName: r.customers?.name ?? null, paymentMethod: r.payment_method ?? null, paymentStatus: r.payment_status ?? 'none', paidAt: r.paid_at ?? null,
+  refundedAt: r.refunded_at ?? null, return: returnOf(r),
 });
 
 // Caixa sugerida para a etiqueta, se todas as peças tiverem peso e medidas cadastrados.
@@ -122,13 +127,17 @@ export function registerOrderRoutes({ route, gotrue, ok, log, labelAvailable = f
   });
 
   // ---- pedidos ------------------------------------------------------------------------------------
-  const ORDER_COLS = 'id,number,status,channel,subtotal_cents,shipping_cents,total_cents,tracking_code,created_at,customer_id,payment_method,payment_status,paid_at,customers(name)';
+  const ORDER_COLS = 'id,number,status,channel,subtotal_cents,shipping_cents,total_cents,tracking_code,created_at,customer_id,payment_method,payment_status,paid_at,refunded_at,customers(name)';
+  const RETURN_COLS = '(kind,status,reason,message,requested_at)';
 
   def('GET', '/api/admin/orders', {
     handler: async ({ session, query }) => {
       const status = query.get('status');
       if (status && !STATUSES.includes(status)) throw new HttpError(422, 'validation_failed', ['status']);
-      const q = [`select=${ORDER_COLS}`, 'order=created_at.desc', 'limit=500'];
+      // returns=open: só pedidos com cancelamento ou devolução esperando a loja.
+      const openReturns = query.get('returns') === 'open';
+      const q = [`select=${ORDER_COLS},order_returns${openReturns ? '!inner' : ''}${RETURN_COLS}`, 'order=created_at.desc', 'limit=500'];
+      if (openReturns) q.push('order_returns.status=in.(requested,received)');
       if (status) q.push(`status=eq.${status}`);
       // Datas no horário de Brasília (sem horário de verão desde 2019).
       const from = date(query, 'from');
@@ -144,7 +153,7 @@ export function registerOrderRoutes({ route, gotrue, ok, log, labelAvailable = f
     handler: async ({ session, params }) => {
       const id = requireUuid(params.id);
       const tk = session.accessToken;
-      const [row] = await gotrue.rest(tk, 'GET', `orders?id=eq.${id}&select=${ORDER_COLS},shipping_address,notes,recipient,label_state,label_link`) ?? [];
+      const [row] = await gotrue.rest(tk, 'GET', `orders?id=eq.${id}&select=${ORDER_COLS},order_returns${RETURN_COLS},shipping_address,notes,recipient,label_state,label_link`) ?? [];
       if (!row) throw new HttpError(404, 'not_found');
       const [lines, history, who] = await Promise.all([
         gotrue.rest(tk, 'GET', `order_items?order_id=eq.${id}&select=product_name,color_name,size,sku,quantity,unit_price_cents,product_variants(products(product_shipping(weight_g,length_cm,width_cm,height_cm)))&order=id.asc`),

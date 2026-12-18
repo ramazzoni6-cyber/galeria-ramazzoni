@@ -16,7 +16,9 @@ const MESSAGES = {
   consent_required: 'É preciso aceitar a política de privacidade.',
   address_limit: 'Limite de 5 endereços.',
   staff_account: 'Contas da equipe não podem ser excluídas por aqui.',
-  open_orders: 'Você tem pedido em andamento. Exclua a conta depois que ele for entregue ou cancelado.',
+  open_orders: 'Você tem pedido ou devolução em andamento. Exclua a conta depois que terminar.',
+  return_exists: 'Você já fez uma solicitação para este pedido.',
+  return_not_allowed: 'O prazo para pedir a devolução deste pedido terminou.',
   signup_disabled: 'O cadastro está temporariamente fechado.',
 };
 const MIN_PASSWORD = 6;
@@ -24,7 +26,22 @@ const TRACK = ['Recebido', 'Pago', 'Em separação', 'Enviado', 'Entregue'];
 const REACH = { new: 1, paid: 2, preparing: 3, shipped: 4, delivered: 5 };
 const TABS = ['Meus pedidos', 'Endereços', 'Meus dados', 'Privacidade'];
 
+// Textos da solicitação do cliente, por tipo e situação.
+const RETURN_TEXT = {
+  cancel: {
+    requested: ['Cancelamento solicitado', 'Estamos analisando. O reembolso é feito assim que aprovarmos.'],
+    rejected: ['Cancelamento não aprovado', ''],
+  },
+  return: {
+    requested: ['Devolução solicitada', 'Vamos mostrar aqui como enviar a peça de volta. O custo da devolução é por nossa conta.'],
+    received: ['Peça recebida', 'Estamos conferindo a peça para liberar o reembolso.'],
+    rejected: ['Devolução não aprovada', ''],
+  },
+};
+const dateBR = (v) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v).toLocaleDateString('pt-BR');
+
 export function orderLabel(o) {
+  if (o.paymentStatus === 'refunded') return 'Reembolsado';
   return o.status === 'new' && o.paymentStatus === 'pending' ? 'Aguardando pagamento' : (STATUS[o.status] ?? o.status);
 }
 let seq = 0;
@@ -242,7 +259,43 @@ export class AccountPanel {
         el('span', { text: `Rastreio: ${o.trackingCode}` }),
         el('a', { class: 'btn btn-gold', href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Rastrear nos Correios' })));
     }
+    card.append(...this.returnNodes(o));
     return card;
+  }
+
+  // Andamento da solicitação, aviso de reembolso ou o botão para pedir.
+  returnNodes(o) {
+    if (o.paymentStatus === 'refunded') {
+      return [el('div', { class: 'order-return' }, el('strong', { text: 'Pagamento devolvido' }),
+        el('span', { text: `${formatCentsToBRL(o.totalCents)} devolvidos pelo Mercado Pago${o.refundedAt ? ` em ${dateBR(o.refundedAt)}` : ''}. No cartão, o valor pode aparecer só na próxima fatura.` }))];
+    }
+    if (o.return) {
+      const [title, text] = RETURN_TEXT[o.return.kind]?.[o.return.status] ?? ['Solicitação enviada', ''];
+      return [el('div', { class: 'order-return', role: 'status' }, el('strong', { text: title }), ...(text ? [el('span', { text })] : []),
+        ...(o.return.message ? [el('span', { class: 'order-return-message', text: `Mensagem da loja: ${o.return.message}` })] : []))];
+    }
+    if (!o.canReturn) return [];
+    const row = el('div', { class: 'account-row' }, this.link(o.canReturn === 'cancel' ? 'Cancelar pedido' : 'Solicitar devolução', () => this.showReturn(o)));
+    if (o.returnUntil) row.append(el('span', { class: 'order-sub', text: `Você pode pedir até ${dateBR(o.returnUntil)}.` }));
+    return [row];
+  }
+
+  showReturn(o) {
+    const cancel = o.canReturn === 'cancel';
+    const reason = field('Motivo (opcional)', { maxlength: '300', autocomplete: 'off' });
+    this.show(
+      el('h3', { class: 'checkout-heading', text: `${cancel ? 'Cancelar' : 'Devolver'} o pedido #${o.number}` }),
+      el('p', { class: 'account-lead', text: cancel
+        ? `Seu pedido ainda não foi enviado. Depois que aprovarmos, você recebe ${formatCentsToBRL(o.totalCents)} de volta pelo Mercado Pago.`
+        : `Você pode desistir da compra em até 7 dias depois de receber, sem precisar explicar o motivo. Quando a peça chegar à loja e for conferida, devolvemos ${formatCentsToBRL(o.totalCents)}, com o frete incluído.` }),
+      ...(cancel ? [] : [el('p', { class: 'account-lead', text: 'Guarde a peça sem uso e com a etiqueta. As instruções de envio aparecem em Meus pedidos.' })]),
+      this.form([reason.node], cancel ? 'Pedir cancelamento' : 'Pedir devolução', async () => {
+        await this.service.requestReturn(o.number, reason.input.value.trim());
+        this.tab = 0;
+        await this.showHome();
+        this.say(cancel ? 'Pedido de cancelamento enviado.' : 'Pedido de devolução enviado.');
+      }),
+      this.link('Voltar', () => this.showTab(0)));
   }
 
   showTab(index) {

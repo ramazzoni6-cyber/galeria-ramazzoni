@@ -127,8 +127,13 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
         if (e instanceof GatewayError && e.status === 404) return ok(200, { ignored: true });
         throw new HttpError(502, 'gateway_unavailable');
       }
-      if (payment.status !== 'approved') return ok(200, { status: payment.status });
+      if (payment.status !== 'approved' && payment.status !== 'refunded') return ok(200, { status: payment.status });
       try {
+        if (payment.status === 'refunded') { // estorno feito aqui ou direto no site do Mercado Pago
+          const result = await gotrue.rpc(undefined, 'gateway_mark_refunded', { p_key: config.mercadoPago.dbKey, p_order_id: payment.orderId, p_ref: payment.id });
+          log('checkout_payment_refunded', { result });
+          return ok(200, { result });
+        }
         const result = await gotrue.rpc(undefined, 'gateway_confirm_payment', {
           p_key: config.mercadoPago.dbKey, p_order_id: payment.orderId, p_ref: payment.id, p_amount_cents: payment.amountCents,
         });

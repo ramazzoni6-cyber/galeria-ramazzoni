@@ -137,7 +137,7 @@ body.is-catalog-mode .fallback-catalog { background: var(--lt-bg); color: var(--
 .account-field label { color: var(--lt-ink-2); font-size: 0.9rem; }
 .account-field input { background: #fff; color: var(--lt-ink); border-color: var(--lt-line); border-radius: 8px; }
 .account-card { background: var(--lt-card); border-color: var(--lt-line); border-radius: 12px; padding: 16px; }
-.account-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--lt-card); border: 1px solid var(--lt-line); }
+.account-tabs { flex: none; display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--lt-card); border: 1px solid var(--lt-line); }
 .account-tabs-wide { overflow-x: auto; }
 .account-tab {
   flex: 1; min-height: var(--touch-min); padding: 0 12px; border: 0; border-radius: 8px; background: transparent;
@@ -158,6 +158,9 @@ body.is-catalog-mode .fallback-catalog { background: var(--lt-bg); color: var(--
 .order-head > div:first-child { display: flex; flex-direction: column; }
 .order-head-right { display: flex; align-items: center; gap: 10px; }
 .order-sub { font-size: 0.82rem; color: var(--lt-muted); }
+.order-return { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 10px; background: var(--lt-soft); color: var(--lt-ink-2); font-size: 0.9rem; }
+.order-return strong { color: var(--lt-ink); }
+.order-return-message { white-space: pre-line; overflow-wrap: anywhere; }
 .order-total { color: var(--lt-gold-text); font-weight: 600; }
 .order-chip { font-size: 0.75rem; font-weight: 600; padding: 4px 10px; border-radius: 12px; white-space: nowrap; }
 .order-chip.is-waiting { background: #fbf1df; color: #7a4a06; }

@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { brl } from './format.js';
-import { STATUS } from './orders.js';
+import { statusText } from './orders.js';
+import { isOpenReturn } from './returns.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
 // Início: resumo do dia com dados reais (pedidos, produtos e envio). Só createElement/textContent.
@@ -18,7 +19,7 @@ export function lastDays(n, now = new Date()) {
 }
 
 // Números do painel a partir das listas. Puro, para poder testar.
-export function summarize({ orders = [], products = [], shipping = null, today = dayOf(new Date()) }) {
+export function summarize({ orders = [], products = [], shipping = null, returns = [], today = dayOf(new Date()) }) {
   const live = orders.filter((o) => o.status !== 'cancelled');
   const month = today.slice(0, 7);
   const kpis = {
@@ -28,6 +29,8 @@ export function summarize({ orders = [], products = [], shipping = null, today =
     toShip: orders.filter((o) => o.status === 'paid' || o.status === 'preparing').length,
   };
   const alerts = [];
+  const asked = returns.filter(isOpenReturn).length;
+  if (asked) alerts.push({ level: 'warn', title: plural(asked, 'devolução para resolver', 'devoluções para resolver'), text: 'Clientes pediram cancelamento ou devolução.', go: 'Pedidos' });
   if (kpis.toShip) alerts.push({ level: 'warn', title: plural(kpis.toShip, 'pedido para enviar', 'pedidos para enviar'), text: 'Pagos e ainda sem envio.', go: 'Pedidos' });
   const waiting = orders.filter((o) => o.status === 'new' && o.paymentStatus === 'pending').length;
   if (waiting) alerts.push({ level: 'info', title: plural(waiting, 'pedido aguardando pagamento', 'pedidos aguardando pagamento'), text: 'O cliente ainda não concluiu no Mercado Pago.', go: 'Pedidos' });
@@ -38,7 +41,7 @@ export function summarize({ orders = [], products = [], shipping = null, today =
   if (shipping) {
     const active = (shipping.methods ?? []).filter((m) => m.active);
     if (!shipping.originCep) alerts.push({ level: 'warn', title: 'CEP de origem vazio', text: 'Sem ele os Correios não calculam o frete.', go: 'Envio' });
-    if (!active.some((m) => m.kind === 'fixed' || m.kind === 'pickup')) alerts.push({ level: 'warn', title: 'Nenhum frete pagável no site', text: 'Cadastre um frete fixo ou a retirada na loja.', go: 'Envio' });
+    if (!active.some((m) => m.kind === 'fixed' || m.kind === 'pickup' || shipping.correiosConfigured)) alerts.push({ level: 'warn', title: 'Nenhum frete pagável no site', text: 'Cadastre uma forma de envio.', go: 'Envio' });
     if (active.some((m) => m.kind === 'correios') && !shipping.correiosConfigured) alerts.push({ level: 'warn', title: 'Correios sem credenciais', text: 'PAC e SEDEX não aparecem para o cliente.', go: 'Envio' });
   }
   return { kpis, alerts };
@@ -68,14 +71,15 @@ export function dashboardView({ error, guard, isAdmin, go }) {
 
   (async () => {
     const since = lastDays(30)[0];
-    const [p, o, s] = await Promise.all([
+    const [p, o, s, r] = await Promise.all([
       get('/api/admin/products'),
       isAdmin ? get(`/api/admin/orders?from=${since}`) : null,
       isAdmin ? get('/api/admin/shipping') : null,
+      isAdmin ? get('/api/admin/orders?returns=open') : null,
     ]);
     if (!p) { box.replaceChildren(); return; }
     const orders = o?.orders ?? [];
-    const { kpis, alerts } = summarize({ orders, products: p.products, shipping: s });
+    const { kpis, alerts } = summarize({ orders, products: p.products, shipping: s, returns: r?.orders ?? [] });
 
     const kpi = (label, value, hint) => el('div', { class: 'kpi' }, el('span', { class: 'kpi-label', text: label }), el('strong', { class: 'kpi-value', text: value }), el('span', { class: 'kpi-hint', text: hint }));
     const cards = [
@@ -129,7 +133,7 @@ export function dashboardView({ error, guard, isAdmin, go }) {
     if (isAdmin) {
       const recent = el('ul', { class: 'items' }, ...orders.slice(0, 5).map((x) => el('li', {},
         el('span', { text: `#${x.number} · ${when(x.createdAt)} · ${x.customerName ?? '—'} · ${brl(x.totalCents)}` }),
-        el('span', { class: `status s-${x.status}`, text: x.status === 'new' && x.paymentStatus === 'pending' ? 'Aguardando pagamento' : STATUS[x.status] ?? x.status }))));
+        el('span', { class: `status s-${x.status}`, text: statusText(x) }))));
       if (!orders.length) recent.append(el('li', { class: 'muted', text: 'Nenhum pedido nos últimos 30 dias.' }));
       parts.push(el('section', { class: 'card' }, el('h3', { text: 'Pedidos recentes' }), recent));
     }

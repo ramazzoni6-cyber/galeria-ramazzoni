@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { startApp } from './helpers.js';
+import { totp } from './totp.js';
 
 const URL_ = process.env.E2E_SUPABASE_URL ?? 'http://127.0.0.1:54321';
 const SECRET = process.env.E2E_SECRET_KEY;
@@ -46,6 +47,7 @@ async function mkCustomer(label) {
 
 // Mercado Pago simulado: guarda o valor da preferência e responde ao pagamento conforme o pedido.
 const paid = new Map();
+let refunds = 0;
 const mp = createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c)).on('end', () => {
@@ -54,6 +56,10 @@ const mp = createServer((req, res) => {
       const b = JSON.parse(Buffer.concat(chunks));
       paid.set('55', { id: 55, status: 'approved', external_reference: b.external_reference, transaction_amount: b.items.reduce((s, i) => s + i.unit_price * i.quantity, 0) });
       res.end(JSON.stringify({ init_point: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref=e2e' }));
+    } else if (req.method === 'POST' && req.url.endsWith('/refunds')) {
+      refunds += 1;
+      paid.get(req.url.split('/')[3]).status = 'refunded';
+      res.end(JSON.stringify({ id: refunds, status: 'approved' }));
     } else res.end(JSON.stringify(paid.get(req.url.split('/').pop())));
   });
 });
@@ -108,6 +114,44 @@ try {
   app2 = await startApp({ upstream: { url: URL_ }, clock: { now: Date.now }, env: { ...env, MP_API_URL: 'http://127.0.0.1:9' } });
   const down = await app2.call('POST', '/api/checkout/start', { origin: STORE, body: { ...good, items: [{ sku, quantity: 1 }] }, headers: { Authorization: `Bearer ${a}` } });
   check('gateway fora do ar: erro claro e estoque devolvido', down.status === 502 && stock() === 1 && Number(sql(`select count(*) from public.orders where id <> '${oid}' and customer_id = (select customer_id from public.orders where id = '${oid}') and status = 'cancelled'`)) === 1, JSON.stringify(down.json));
+
+  // ---- cancelamento e devolução: cliente pede, administrador aprova, Mercado Pago estorna
+  const adm = { email: `adm-${tag}@e2e.invalid`, password: `Pw-${randomBytes(12).toString('base64url')}` };
+  const admId = (await authAdmin('/auth/v1/admin/users', 'POST', { ...adm, email_confirm: true })).json.id;
+  users.push(admId);
+  sql(`insert into public.user_roles (user_id, role, active) values ('${admId}', 'admin', true)`);
+  const l = await app.call('POST', '/api/auth/login', { body: adm });
+  const enr = await app.call('POST', '/api/auth/mfa/enroll', { body: {}, cookie: app.cookieOf(l), csrf: l.json.csrfToken });
+  const v = await app.call('POST', '/api/auth/mfa/verify', { body: { code: totp(enr.json.secret) }, cookie: app.cookieOf(l), csrf: l.json.csrfToken });
+  const admin = (m, p, body) => app.call(m, p, { body, cookie: app.cookieOf(v), csrf: v.json.csrfToken });
+  const mine = async (number) => (await rpc(a, 'account_get', {})).json.orders.find((o) => o.number === number);
+  const state = (id) => sql(`select status || '/' || payment_status from public.orders where id = '${id}'`);
+
+  check('cliente pode cancelar antes do envio', (await mine(r.json.number)).canReturn === 'cancel');
+  check('outro cliente não pede pelo pedido alheio', (await rpc(b, 'account_request_return', { p_number: r.json.number, p_reason: '' })).status >= 400);
+  check('cliente pede o cancelamento', (await rpc(a, 'account_request_return', { p_number: r.json.number, p_reason: 'teste' })).json === 'cancel');
+  const opened = await admin('GET', '/api/admin/orders?returns=open');
+  check('painel lista a solicitação aberta', opened.status === 200 && opened.json.orders.some((o) => o.id === oid && o.return?.reason === 'teste'), JSON.stringify(opened.json).slice(0, 300));
+  const before = stock();
+  const ref = await admin('POST', `/api/admin/orders/${oid}/refund`, {});
+  check('administrador cancela e devolve o dinheiro', ref.status === 200 && state(oid) === 'cancelled/refunded' && refunds === 1, JSON.stringify(ref.json));
+  check('peças voltam ao estoque', stock() === before + 2);
+  check('aviso de estorno depois é inofensivo', (await hook()).json.result === 'already' && stock() === before + 2);
+  check('segundo reembolso é recusado', (await admin('POST', `/api/admin/orders/${oid}/refund`, {})).status === 409 && refunds === 1);
+  check('cliente vê o reembolso', (await mine(r.json.number)).paymentStatus === 'refunded');
+
+  const r2 = await start({ ...good, items: [{ sku, quantity: 1 }] });
+  const oid2 = sql(`select id from public.orders where number = ${r2.json.number}`);
+  await hook();
+  for (const status of ['preparing', 'shipped', 'delivered']) await admin('PUT', `/api/admin/orders/${oid2}/status`, { status });
+  check('entregue: cliente tem 7 dias', state(oid2) === 'delivered/approved' && (await mine(r2.json.number)).canReturn === 'return' && Boolean((await mine(r2.json.number)).returnUntil));
+  check('cliente pede a devolução', (await rpc(a, 'account_request_return', { p_number: r2.json.number, p_reason: '' })).json === 'return');
+  check('sem a peça de volta não reembolsa', (await admin('POST', `/api/admin/orders/${oid2}/refund`, { restock: true })).json.error === 'return_not_received' && refunds === 1);
+  check('loja manda recado e recebe a peça', (await admin('PUT', `/api/admin/orders/${oid2}/return`, { action: 'received', message: 'Recebemos.' })).status === 200 && (await mine(r2.json.number)).return.message === 'Recebemos.');
+  const detail = await admin('GET', `/api/admin/orders/${oid2}`);
+  check('detalhe do pedido traz a devolução', detail.json.order?.return?.status === 'received', JSON.stringify(detail.json).slice(0, 300));
+  const before2 = stock();
+  check('reembolso da devolução repõe o estoque', (await admin('POST', `/api/admin/orders/${oid2}/refund`, { restock: true })).status === 200 && state(oid2) === 'cancelled/refunded' && stock() === before2 + 1 && refunds === 2);
 } catch (e) {
   check('execução sem exceção', false, String(e?.stack ?? e).slice(0, 500));
 } finally {

@@ -8,6 +8,7 @@ import { shortHash } from './log.js';
 import { registerCatalogRoutes } from './catalog.js';
 import { registerOperationsRoutes } from './operations.js';
 import { registerOrderRoutes } from './orders.js';
+import { registerReturnRoutes } from './returns.js';
 import { registerShippingRoutes } from './shipping.js';
 import { createCorreios } from './correios.js';
 import { registerPaymentRoutes } from './payments.js';
@@ -399,7 +400,9 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
   registerOrderRoutes({ route, gotrue, ok, log, labelAvailable: Boolean(config.meusCorreios) });
   registerLabelRoutes({ route, gotrue, ok, log, meusCorreios: config.meusCorreios ? createMeusCorreios(config.meusCorreios) : null });
   registerPaymentRoutes({ route, gotrue, ok, rl, config, clientIp });
-  registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, clientIp, mercadoPago: config.mercadoPago ? createMercadoPago(config.mercadoPago) : null, correios: carrier });
+  const mercadoPago = config.mercadoPago ? createMercadoPago(config.mercadoPago) : null;
+  registerReturnRoutes({ route, gotrue, ok, log, config, mercadoPago, now });
+  registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, clientIp, mercadoPago, correios: carrier });
   registerShippingRoutes({ route, gotrue, ok, log, rl, config, correios: carrier, clientIp });
 
   // ------------------------------------------------------------------ despacho

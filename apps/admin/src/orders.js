@@ -2,11 +2,15 @@ import { api } from './api.js';
 import { brl, parseMoney, toCsv } from './format.js';
 import { orderQuote } from './shipping.js';
 import { labelCard } from './labels.js';
+import { isOpenReturn, refundButton, returnCard } from './returns.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
 // Fase 10 — pedidos, clientes e relatórios (somente administrador). Só createElement/textContent.
 
 export const STATUS = { new: 'Novo', paid: 'Pago', preparing: 'Em separação', shipped: 'Enviado', delivered: 'Entregue', cancelled: 'Cancelado' };
+// Situação mostrada na lista: pagamento pendente e reembolso dizem mais que a etapa do pedido.
+export const statusText = (o) => (o.paymentStatus === 'refunded' ? 'Reembolsado'
+  : o.status === 'new' && o.paymentStatus === 'pending' ? 'Aguardando pagamento' : STATUS[o.status] ?? o.status);
 const CHANNEL = { manual: 'Balcão / manual', whatsapp: 'WhatsApp', store: 'Loja' };
 const NEXT = { new: ['paid', 'preparing', 'cancelled'], paid: ['preparing', 'cancelled'], preparing: ['shipped', 'cancelled'], shipped: ['delivered', 'cancelled'], delivered: [], cancelled: [] };
 const when = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }); };
@@ -82,7 +86,7 @@ const paymentOptions = (methods = []) => [el('option', { value: '', text: '— n
 
 export function ordersView(ctx) {
   const box = el('div', {});
-  const filters = { status: '', from: '', to: '' };
+  const filters = { status: '', from: '', to: '', returns: '' };
 
   function listScreen() {
     const status = field('Situação', 'select', {}, ...options(STATUS, 'Todas'));
@@ -90,28 +94,31 @@ export function ordersView(ctx) {
     const to = field('Até', 'input', { type: 'date' });
     status.input.value = filters.status; from.input.value = filters.from; to.input.value = filters.to;
     const list = el('ul', { class: 'items' });
+    let onlyReturns = filters.returns === 'open';
     async function load() {
-      Object.assign(filters, { status: status.input.value, from: from.input.value, to: to.input.value });
+      Object.assign(filters, { status: status.input.value, from: from.input.value, to: to.input.value, returns: onlyReturns ? 'open' : '' });
       const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v)).toString();
       const res = await call(ctx, 'GET', `/api/admin/orders${query ? `?${query}` : ''}`);
       if (!res) return;
-      list.replaceChildren(...res.data.orders.map((o) => el('li', {},
+      const rows = onlyReturns ? res.data.orders.filter(isOpenReturn) : res.data.orders;
+      list.replaceChildren(...rows.map((o) => el('li', {},
         el('span', { text: `#${o.number} · ${when(o.createdAt)} · ${o.customerName ?? '—'} · ${brl(o.totalCents)}` }),
-        el('span', { class: `status s-${o.status}`, text: o.status === 'new' && o.paymentStatus === 'pending' ? 'Aguardando pagamento' : STATUS[o.status] }),
+        ...(isOpenReturn(o) ? [el('span', { class: 'status s-return', text: o.return.kind === 'cancel' ? 'Pediu cancelamento' : 'Devolução' })] : []),
+        el('span', { class: `status s-${o.status}`, text: statusText(o) }),
         button('Abrir', () => detailScreen(o.id), 'secondary'))));
-      for (const p of pills.children) p.setAttribute('aria-pressed', String(p.dataset.status === filters.status));
-      if (!res.data.orders.length) list.append(el('li', { class: 'muted', text: 'Nenhum pedido.' }));
+      for (const p of pills.children) p.setAttribute('aria-pressed', String(p.dataset.status === (onlyReturns ? 'returns' : filters.status)));
+      if (!rows.length) list.append(el('li', { class: 'muted', text: 'Nenhum pedido.' }));
       if (res.data.truncated) list.append(el('li', { class: 'muted', text: 'Mostrando os 500 mais recentes. Filtre por data para ver os demais.' }));
     }
     // Atalhos de situação: o mesmo filtro do campo "Situação", com um clique.
     const pills = el('div', { class: 'row pills', role: 'group', 'aria-label': 'Filtrar por situação' },
-      ...[['', 'Todos'], ['new', 'Novos'], ['paid', 'Pagos'], ['preparing', 'Em separação'], ['shipped', 'Enviados'], ['cancelled', 'Cancelados']].map(([value, text]) => {
+      ...[['', 'Todos'], ['new', 'Novos'], ['paid', 'Pagos'], ['preparing', 'Em separação'], ['shipped', 'Enviados'], ['delivered', 'Entregues'], ['cancelled', 'Cancelados'], ['returns', 'Devoluções']].map(([value, text]) => {
         const p = el('button', { type: 'button', class: 'pill', 'data-status': value, text });
-        p.addEventListener('click', () => { status.input.value = value; load(); });
+        p.addEventListener('click', () => { onlyReturns = value === 'returns'; status.input.value = onlyReturns ? '' : value; load(); });
         return p;
       }));
     box.replaceChildren(el('div', { class: 'row' }, button('Novo pedido', newScreen)), pills,
-      el('div', { class: 'inline' }, ...[status, from, to].map((f) => el('div', {}, ...f.nodes)), button('Filtrar', load, 'secondary')), list);
+      el('div', { class: 'inline' }, ...[status, from, to].map((f) => el('div', {}, ...f.nodes)), button('Filtrar', () => { onlyReturns = false; load(); }, 'secondary')), list);
     load();
   }
 
@@ -214,7 +221,11 @@ export function ordersView(ctx) {
     const savePayment = button('Salvar pagamento', () => once(savePayment, async () => {
       if (await call(ctx, 'PUT', `/api/admin/orders/${order.id}/payment`, { methodId: payment.input.value || null })) detailScreen(id);
     }), 'secondary');
-    const actions = el('div', { class: 'row' }, ...NEXT[order.status].map((status) => {
+    // Pago pelo Mercado Pago: cancelar sempre devolve o dinheiro; depois do envio, só com a peça de volta.
+    const paidOnline = order.paymentStatus === 'approved';
+    const reload = () => detailScreen(id);
+    const next = NEXT[order.status].filter((s) => s !== 'cancelled' || !paidOnline);
+    const actions = el('div', { class: 'row' }, ...next.map((status) => {
       const b = button(status === 'cancelled' ? 'Cancelar pedido' : `Marcar como ${STATUS[status].toLowerCase()}`, () => once(b, async () => {
         if (status === 'cancelled' && !window.confirm(order.status === 'shipped'
           ? 'Cancelar o pedido? Como já foi enviado, o estoque NÃO volta sozinho.'
@@ -222,11 +233,12 @@ export function ordersView(ctx) {
         if (await call(ctx, 'PUT', `/api/admin/orders/${order.id}/status`, { status })) detailScreen(id);
       }), status === 'cancelled' ? 'secondary' : undefined);
       return b;
-    }));
+    }), ...(paidOnline && !isOpenReturn(order) && ['paid', 'preparing', 'cancelled'].includes(order.status) ? [refundButton(ctx, call, order, reload)] : []));
     box.replaceChildren(el('div', { class: 'row' }, button('Voltar', listScreen, 'secondary')),
+      ...returnCard(ctx, call, order, reload),
       el('div', { class: 'card' },
         el('h3', { text: `Pedido #${order.number}` }),
-        el('span', { class: `status s-${order.status}`, text: STATUS[order.status] }),
+        el('span', { class: `status s-${order.status}`, text: statusText(order) }),
         el('p', { text: `${when(order.createdAt)} · ${CHANNEL[order.channel]}` }),
         el('p', { text: `Cliente: ${[customer?.name, customer?.phone, customer?.email].filter(Boolean).join(' · ')}` }),
         el('p', { text: `Entrega: ${order.shippingAddress ?? '—'}` }),
@@ -236,7 +248,7 @@ export function ordersView(ctx) {
           el('strong', { text: brl(i.unitPriceCents * i.quantity) })))),
         el('p', { text: `Produtos ${brl(order.subtotalCents)} · Frete ${brl(order.shippingCents)} · Total ${brl(order.totalCents)}` }),
         actions),
-      el('div', { class: 'card' }, el('p', { text: `Pagamento: ${order.paymentMethod ?? 'não informado'}${order.paymentStatus === 'approved' ? ` · APROVADO em ${when(order.paidAt)}` : order.paymentStatus === 'pending' ? ' · aguardando pagamento no Mercado Pago' : ''}` }), ...payment.nodes, savePayment),
+      el('div', { class: 'card' }, el('p', { text: `Pagamento: ${order.paymentMethod ?? 'não informado'}${order.paymentStatus === 'approved' ? ` · APROVADO em ${when(order.paidAt)}` : order.paymentStatus === 'refunded' ? ` · DEVOLVIDO ao cliente em ${when(order.refundedAt)}` : order.paymentStatus === 'pending' ? ' · aguardando pagamento no Mercado Pago' : ''}` }), ...payment.nodes, savePayment),
       labelCard(ctx, res.data, () => detailScreen(id)),
       el('div', { class: 'card' }, ...tracking.nodes, saveTracking,
         ...(order.trackingCode ? [el('p', {}, el('a', { href: 'https://rastreamento.correios.com.br/app/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Abrir o rastreamento dos Correios' }))] : [])),

@@ -145,6 +145,11 @@ export class AccountService {
     return this.rpc('account_delete_address', { p_id: id });
   }
 
+  // Pede o cancelamento (antes do envio) ou a devolução (até 7 dias da entrega). Quem decide o tipo é o banco.
+  requestReturn(number, reason) {
+    return this.rpc('account_request_return', { p_number: number, p_reason: reason });
+  }
+
   async deleteAccount() {
     await this.rpc('account_delete');
     this.clearSession();

@@ -15,12 +15,12 @@ export class GatewayError extends Error {
 }
 
 export function createMercadoPago({ accessToken, webhookSecret, apiUrl = 'https://api.mercadopago.com' }, { fetchImpl = fetch, now = Date.now } = {}) {
-  async function call(path, { method = 'GET', body } = {}) {
+  async function call(path, { method = 'GET', body, idempotencyKey } = {}) {
     let res;
     try {
       res = await fetchImpl(`${apiUrl}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${accessToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: `Bearer ${accessToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}), ...(idempotencyKey ? { 'X-Idempotency-Key': idempotencyKey } : {}) },
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
@@ -64,6 +64,12 @@ export function createMercadoPago({ accessToken, webhookSecret, apiUrl = 'https:
         id: String(d?.id ?? id), status: String(d?.status ?? ''), orderId: String(d?.external_reference ?? ''),
         amountCents: Math.round(Number(d?.transaction_amount) * 100),
       };
+    },
+
+    // Estorno TOTAL (corpo vazio). Devolve a situação do estorno: approved, in_process, rejected...
+    async refund(id, idempotencyKey) {
+      const d = await call(`/v1/payments/${encodeURIComponent(id)}/refunds`, { method: 'POST', body: {}, idempotencyKey });
+      return String(d?.status ?? '');
     },
 
     // Cabeçalho x-signature: "ts=...,v1=<hmac sha256 de id:<data.id>;request-id:<x-request-id>;ts:<ts>;>".

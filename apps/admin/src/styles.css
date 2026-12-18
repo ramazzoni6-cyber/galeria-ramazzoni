@@ -127,6 +127,10 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
 .status.s-preparing { background: #efe7d8; color: #5c4210; }
 .status.s-shipped { background: #e6eef7; color: #1d4a7a; }
 .status.s-delivered { background: #e3efe6; color: #1f5c35; }
+.status.s-return { background: #fbe9cf; color: #7a4a06; }
+.shell .card.return-card { border-color: var(--gold); border-left-width: 4px; }
+.check { display: flex; align-items: center; gap: .5rem; }
+.check input { width: 20px; min-height: 20px; }
 .status.s-cancelled { background: #f6e4e1; color: #9e2c21; }
 .shell .items li > .status { flex: none; }
 /* Botões de filtro em formato de pílula. */

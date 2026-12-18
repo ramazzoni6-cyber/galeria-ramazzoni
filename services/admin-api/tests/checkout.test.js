@@ -164,6 +164,14 @@ test('aviso do Mercado Pago aprovado confirma o pagamento com a chave e o valor 
   assert.deepEqual(rpc('gateway_confirm_payment')[0].body, { p_key: KEY, p_order_id: ORDER.id, p_ref: '55', p_amount_cents: 21500 });
 });
 
+test('aviso de estorno marca o pedido como reembolsado, sem confirmar pagamento', async () => {
+  const { app, rpc } = await setup({ payment: { id: 55, status: 'refunded', external_reference: ORDER.id, transaction_amount: 215 }, rpcs: { gateway_mark_refunded: { status: 200, data: 'refunded' } } });
+  const r = await hook(app, '55');
+  assert.deepEqual([r.status, r.json.result], [200, 'refunded']);
+  assert.deepEqual(rpc('gateway_mark_refunded')[0].body, { p_key: KEY, p_order_id: ORDER.id, p_ref: '55' });
+  assert.equal(rpc('gateway_confirm_payment').length, 0);
+});
+
 test('aviso: assinatura errada, tipo diferente, não aprovado e valor divergente', async () => {
   const { app, rpc } = await setup();
   assert.equal((await hook(app, '55', { 'x-signature': 'ts=1,v1=' + '0'.repeat(64) })).status, 401);
