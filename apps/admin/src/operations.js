@@ -23,7 +23,7 @@ async function call(ctx, method, path, body) {
   return res;
 }
 
-const SAMPLE = { 1: 'Moletom Gola', 2: 'Vestido feminino', 3: 'Conjunto estilo linho', 4: 'Calça Legging' };
+const SAMPLE = { 1: 'Moletom Gola' };
 
 export function stationsView(ctx) {
   const box = el('div', {});

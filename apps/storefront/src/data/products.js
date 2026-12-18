@@ -347,6 +347,7 @@ export const PRODUCTS = [
   },
   {
     id: 'rmz-02-vestido-feminino',
+    retired: true,
     stationIndex: 2,
     stationCode: '02',
     sku: 'RMZ-PROVISORIO-002',
@@ -401,6 +402,7 @@ export const PRODUCTS = [
   },
   {
     id: 'rmz-03-conjunto-linho',
+    retired: true,
     stationIndex: 3,
     stationCode: '03',
     sku: 'RMZ-PROVISORIO-003',
@@ -455,6 +457,7 @@ export const PRODUCTS = [
   },
   {
     id: 'rmz-04-calca-legging',
+    retired: true,
     stationIndex: 4,
     stationCode: '04',
     sku: 'RMZ-PROVISORIO-004',
@@ -509,7 +512,7 @@ export const PRODUCTS = [
   },
   {
     id: 'rmz-05-moletom-canguru',
-    retired: true, // não aparece na loja; só guarda o lugar da estação 5 para uma peça do painel
+    retired: true, // não aparece na loja; só guarda o lugar da estação para uma peça do painel
     stationIndex: 5,
     stationCode: '05',
     sku: 'RMZ-PROVISORIO-005',
