@@ -71,6 +71,7 @@ const ICONS = {
   Envio: ['M2 6h12v10H2z', 'M14 10h4l4 4v2h-8', 'M6 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'M17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
   Pagamento: ['M2 6h20v12H2z', 'M2 10h20', 'M6 15h4'],
   'Usuários': ['M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M2 21c0-4 3-6 7-6s7 2 7 6', 'M17 4a3 3 0 0 1 0 6', 'M22 21c0-3-2-5-4-5.5'],
+  Enviar: ['M12 16V4', 'M7 9l5-5 5 5', 'M4 16v4h16v-4'],
   Auditoria: ['M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', 'M9 12l2 2 4-4'],
 };
 export function icon(name, cls = 'icon') {

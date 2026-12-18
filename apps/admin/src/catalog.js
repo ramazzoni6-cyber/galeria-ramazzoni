@@ -92,7 +92,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
 
   async function detail(id, message = '', saved = null) {
     current = 'Produtos';
-    const error = el('p', { class: 'error', role: 'alert', text: message });
+    const error = el('p', { class: 'error', role: 'alert' });
     const res = await api('GET', `/api/admin/products/${encodeURIComponent(id)}`).catch(() => null);
     if (!res) { frame(el('p', { class: 'error', text: MESSAGES.upstream_unavailable })); return; }
     if (guard(res)) return;
@@ -102,7 +102,8 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     back.addEventListener('click', list);
     const reload = () => detail(id);
 
-    const nodes = [header(`${revision?.name ?? product.slug} · ${STATUS[product.status] ?? product.status}`, back), error];
+    const nodes = [header(`${revision?.name ?? product.slug} · ${STATUS[product.status] ?? product.status}`, back),
+      ...(message ? [el('p', { class: 'error', role: 'alert', text: message })] : []), error]; // separado: os cartões limpam `error` ao carregar
     nodes.push(publishChecklist({ productId: id, product, revision, variants, isAdmin }));
     nodes.push(publicationSection({ productId: id, product, revision, isAdmin, guard, error, reload }));
     nodes.push(revision && revision.state === 'draft' ? revisionForm(id, revision, error) : newRevisionBox(id, revision, error, reload));
@@ -118,7 +119,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     }
     nodes.push(variantForm(id, error, reload));
     if (isAdmin) nodes.push(productShippingCard({ error, guard }, id));
-    nodes.push(mediaSection({ productId: id, colors: [...new Set(variants.map((v) => v.colorId))], isAdmin, guard, error }));
+    nodes.push(mediaSection({ productId: id, productName: revision?.name ?? '', colors: [...new Map(variants.map((v) => [v.colorId, { id: v.colorId, name: v.colorName }])).values()], isAdmin, guard, error }));
     frame(...nodes);
   }
 

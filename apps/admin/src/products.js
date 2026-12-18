@@ -1,13 +1,12 @@
-import { api, apiUpload } from './api.js';
+import { api } from './api.js';
 import { brl, parseMoney } from './format.js';
 import { MESSAGES, el, messageFor } from './ui.js';
-import { MAX_FILE_BYTES } from './media.js';
+import { photoPicker } from './photos.js';
 import { labelNodes } from './help.js';
 
 // Cadastro de produtos: um cartão (foto, nome, descrição, preço, estoque) e o catálogo ao lado.
 // O produto nasce como rascunho; publicar continua sendo feito na tela do produto.
 
-const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
 const STATUS = { draft: 'Rascunho', published: 'Publicado', archived: 'Arquivado' };
 
 export const slugify = (text) => String(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -16,7 +15,6 @@ export const slugify = (text) => String(text).normalize('NFD').replace(/[\u0300-
 // Ícones desenhados por elementos SVG (sem innerHTML).
 const ICONS = {
   box: ['M21 8l-9-5-9 5v8l9 5 9-5V8z', 'M3 8l9 5 9-5', 'M12 13v8'],
-  upload: ['M12 16V4', 'M7 9l5-5 5 5', 'M4 16v4h16v-4'],
 };
 function icon(name, cls = 'icon') {
   const ns = 'http://www.w3.org/2000/svg';
@@ -36,39 +34,8 @@ function field(id, label, { tag = 'input', required = true, ...attrs } = {}) {
   return { input, node: el('div', {}, ...labelNodes(id, label, ...star), input) };
 }
 
-function dropzone(onError) {
-  const input = el('input', { id: 'new-photo', type: 'file', accept: ALLOWED.join(','), class: 'drop-input' });
-  const preview = el('img', { class: 'drop-preview', alt: 'Prévia da foto escolhida' });
-  const hint = el('span', { class: 'drop-hint' }, icon('upload', 'icon big'),
-    el('span', { text: 'Clique ou arraste uma imagem aqui' }), el('small', { text: 'PNG, JPG ou WebP até 15 MB' }));
-  const zone = el('label', { class: 'drop', for: 'new-photo' }, hint, preview);
-  let file = null;
-  const api_ = { onChange: null };
-  const set = (f) => {
-    onError('');
-    if (f && (!ALLOWED.includes(f.type) || f.size > MAX_FILE_BYTES)) { onError(!ALLOWED.includes(f.type) ? MESSAGES.unsupported_image_type : MESSAGES.payload_too_large); f = null; }
-    file = f ?? null;
-    preview.hidden = !file;
-    hint.hidden = Boolean(file);
-    if (!file) { preview.removeAttribute('src'); api_.onChange?.(); return; }
-    const reader = new FileReader(); // data: é permitido pela CSP do painel
-    reader.onload = () => { preview.src = reader.result; api_.onChange?.(); };
-    reader.readAsDataURL(file);
-  };
-  set(null);
-  input.addEventListener('change', () => set(input.files[0]));
-  for (const type of ['dragover', 'dragleave', 'drop']) {
-    zone.addEventListener(type, (ev) => {
-      ev.preventDefault();
-      zone.classList.toggle('over', type === 'dragover');
-      if (type === 'drop') set(ev.dataTransfer.files[0]);
-    });
-  }
-  return { node: el('div', {}, el('span', { class: 'label', text: 'Foto do produto' }, el('span', { class: 'req', 'aria-hidden': 'true', text: ' *' })), input, zone), get file() { return file; }, get src() { return file ? preview.getAttribute('src') : null; }, set onChange(fn) { api_.onChange = fn; } };
-}
-
 // Cria o produto em etapas. Se uma etapa falhar depois de o produto existir, devolve onde parou.
-async function createProduct(data, isAdmin) {
+async function createProduct(data, isAdmin, photos, onPhoto) {
   const call = async (method, path, body) => {
     const res = await api(method, path, body).catch(() => null);
     if (!res?.ok) throw Object.assign(new Error('api'), { res });
@@ -107,10 +74,9 @@ async function createProduct(data, isAdmin) {
       step = 'as medidas';
       await call('PUT', `${at}/shipping`, { weightG: Number(m.weightG), lengthCm: Number(m.lengthCm), widthCm: Number(m.widthCm), heightCm: Number(m.heightCm) });
     }
-    step = 'a foto';
-    const qs = new URLSearchParams({ colorId, role: 'exposicao', alt: `${data.name} — ${data.color}`.slice(0, 300) });
-    const res = await apiUpload(`${at}/images?${qs}`, data.file).catch(() => null);
-    if (!res?.ok) throw Object.assign(new Error('api'), { res });
+    step = 'todas as fotos';
+    const r = await photos.send(at, colorId, onPhoto);
+    if (r.failed) { step = `${r.failed} de ${r.total} fotos`; throw Object.assign(new Error('api'), { res: r.res }); }
   } catch (e) {
     return { id: product.id, failed: `O produto foi criado como rascunho, mas faltou salvar ${step}: ${e.res ? messageFor(e.res) : MESSAGES.upstream_unavailable} Complete abaixo.` };
   }
@@ -122,10 +88,11 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
 
   // ---- formulário em etapas ----
   // Etapas só na tela: o produto é criado de uma vez no fim, como antes (rascunho).
-  const photo = dropzone(fail);
   const name = field('new-name', 'Nome do produto', { maxlength: '160', placeholder: 'Ex: Moletom Gola' });
   const description = field('new-desc', 'Descrição do produto', { tag: 'textarea', maxlength: '5000', rows: '4', placeholder: 'Descreva o tecido, o caimento, os detalhes…' });
   const color = field('new-color', 'Cor', { maxlength: '60', placeholder: 'Ex: Preto' });
+  const photo = photoPicker({ id: 'new-photo', onError: fail, onChange: () => updatePreview(),
+    subject: () => [name.input.value.trim(), color.input.value.trim()].filter(Boolean).join(' — ') });
   const sizes = field('new-sizes', 'Tamanhos (separados por vírgula)', { maxlength: '100', placeholder: 'P, M, G, GG' });
   const price = field('new-price', 'Preço unitário (R$)', { inputmode: 'decimal', placeholder: '0,00' });
   const stock = field('new-stock', 'Estoque por tamanho', { inputmode: 'numeric', placeholder: '0' });
@@ -133,7 +100,6 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
     .map(([key, label, ph]) => [key, field(`new-${key}`, label, { inputmode: 'numeric', placeholder: `Ex: ${ph}`, required: false })]);
 
   const read = () => ({
-    file: photo.file,
     name: name.input.value.trim(),
     description: description.input.value.trim(),
     color: color.input.value.trim(),
@@ -151,8 +117,8 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
   const steps = [
     { title: 'Dados', help: 'Como o cliente vai ver o produto na galeria.', nodes: [name.node, description.node, color.node],
       missing: (d) => [!d.name && 'nome', !d.description && 'descrição', !d.color && 'cor'] },
-    { title: 'Foto', help: 'A foto principal da cor. Depois de cadastrar, aprove a foto na tela do produto.', nodes: [photo.node],
-      missing: (d) => [!d.file && 'foto'] },
+    { title: 'Fotos', help: 'Escolha todas as fotos da peça de uma vez. A principal aparece no catálogo. Depois de cadastrar, aprove as fotos na tela do produto.', nodes: photo.nodes,
+      missing: () => [], problem: () => photo.problem() },
     { title: isAdmin ? 'Preço e estoque' : 'Tamanhos', help: isAdmin ? 'Um preço e um estoque iguais para cada tamanho. Dá para ajustar por tamanho depois.' : 'Preço e estoque são definidos por um administrador.',
       nodes: [sizes.node, ...(isAdmin ? [el('div', { class: 'pair' }, price.node, stock.node)] : [])],
       missing: (d) => [(!d.sizes.length || d.sizes.length > 12 || d.sizes.some((x) => x.length > 20)) && 'tamanhos (até 12, separados por vírgula)',
@@ -176,9 +142,9 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
     const d = read();
     pv.name.textContent = d.name || 'Nome do produto';
     pv.facts.textContent = [d.color, d.sizes.join(', '), isAdmin && d.priceCents > 0 ? brl(d.priceCents) : ''].filter(Boolean).join(' · ') || 'Cor · tamanhos · preço';
-    const src = photo.src;
-    pv.img.hidden = !src; pv.none.hidden = Boolean(src);
-    if (src) pv.img.src = src;
+    const cover = photo.cover;
+    pv.img.hidden = !cover; pv.none.hidden = Boolean(cover);
+    if (cover) pv.img.src = cover.toDataURL('image/jpeg', 0.8); // miniatura pequena; data: é permitido pela CSP
   };
 
   function show(i) {
@@ -192,6 +158,7 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
       return el('li', {}, b);
     }));
     stepHead.replaceChildren(el('p', { class: 'eyebrow', text: `Etapa ${i + 1} de ${steps.length}` }), el('h3', { text: st.title }), el('p', { class: 'muted', text: st.help }));
+    photo.refresh();
     stepBody.replaceChildren(...st.nodes);
     back.hidden = i === 0;
     submit.lastChild.textContent = i === steps.length - 1 ? 'Cadastrar produto' : 'Continuar';
@@ -204,7 +171,6 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
     stepNav, stepHead, stepBody, previewBox,
     el('div', { class: 'wizard-actions' }, back, submit));
   form.addEventListener('input', updatePreview);
-  photo.onChange = updatePreview;
   back.addEventListener('click', () => show(Math.max(0, at - 1)));
 
   form.addEventListener('submit', async (ev) => {
@@ -213,11 +179,13 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
     const data = read();
     const missing = steps[at].missing(data).filter(Boolean);
     if (missing.length) { fail(`Preencha: ${missing.join(', ')}.`); error.scrollIntoView({ block: 'center' }); return; }
+    const problem = steps[at].problem?.();
+    if (problem) { fail(problem); error.scrollIntoView({ block: 'center' }); return; }
     if (at < steps.length - 1) { show(at + 1); return; }
     submit.disabled = true;
     submit.lastChild.textContent = 'Cadastrando…';
     try {
-      const done = await createProduct(data, isAdmin);
+      const done = await createProduct(data, isAdmin, photo, (n, total) => { submit.lastChild.textContent = `Enviando foto ${n} de ${total}…`; });
       open(done.id, done.failed ?? '');
     } catch (e) {
       if (e.res && guard(e.res)) return;

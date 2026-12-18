@@ -18,8 +18,8 @@ export const HELP = {
   'Composição': 'Do que o tecido é feito. Copie da etiqueta. Exemplo: 50% algodão, 50% poliéster.',
   Origem: 'Onde a peça foi fabricada. Exemplo: Fabricado no Brasil.',
   // Fotos
-  Finalidade: 'O que a foto mostra. Serve para organizar as fotos da peça.',
-  'Texto alternativo': 'Descrição da foto para quem não enxerga e usa leitor de tela. Exemplo: Moletom preto com três zíperes, visto de frente.',
+  Finalidade: 'O que a foto mostra. O cliente vê esse nome junto da foto. A "Principal" é a que aparece no catálogo e no quadro da galeria 3D: use uma por cor.',
+  'Texto alternativo': 'Descrição da foto para quem não enxerga e usa leitor de tela. O painel já sugere uma; mude se quiser.',
   // Cadastro de produto
   'Tamanhos (separados por vírgula)': 'Cada tamanho vira um item com preço e estoque próprios. Exemplo: P, M, G, GG.',
   'Estoque por tamanho': 'Quantas peças há de CADA tamanho. Com 4 tamanhos e estoque 10, são 40 peças no total.',

@@ -1,20 +1,16 @@
 import { labelNodes } from './help.js';
-import { api, apiUpload } from './api.js';
+import { api } from './api.js';
+import { ROLES, photoPicker } from './photos.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
 // Fotos do produto (Fase 5). A imagem chega ao navegador SEMPRE pelo BFF (miniatura/prévia privadas);
 // nenhuma URL do Storage é exposta. Aprovar/despublicar só aparece para administrador (o servidor e o
 // banco decidem de fato).
 
-const ROLES = [
-  ['exposicao', 'Exposição (quadro 3D)'], ['modelo-frente', 'Modelo — frente'], ['lifestyle', 'Lifestyle'],
-  ['costas', 'Costas'], ['angulo-45', 'Ângulo 45°'], ['macro-tecido', 'Macro do tecido'],
-  ['detalhe-gola', 'Detalhe — gola'], ['detalhe-aberto', 'Detalhe — aberto'],
-];
-export const MAX_FILE_BYTES = 15 * 1024 * 1024;
-const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
+const roleName = (role) => ROLES.find(([v]) => v === role)?.[1] ?? role;
 
-export function mediaSection({ productId, colors, isAdmin, guard, error }) {
+// colors: [{ id, name }]
+export function mediaSection({ productId, productName, colors, isAdmin, guard, error }) {
   const wrap = el('div', { class: 'card' }, el('h3', { text: 'Fotos' }));
   const grid = el('div', { class: 'photos' });
   const note = el('p', { class: 'muted' });
@@ -34,6 +30,9 @@ export function mediaSection({ productId, colors, isAdmin, guard, error }) {
     grid.replaceChildren();
     if (!images.length) grid.append(el('p', { class: 'muted', text: 'Nenhuma foto enviada.' }));
     images.forEach((img, i) => grid.append(card(img, i)));
+    const waiting = images.filter((x) => !x.published).length;
+    approveAll.hidden = !isAdmin || waiting < 2;
+    approveAll.textContent = `Aprovar e publicar as ${waiting} fotos novas`;
   }
 
   async function move(i, d) {
@@ -85,38 +84,57 @@ export function mediaSection({ productId, colors, isAdmin, guard, error }) {
     }
     return el('div', { class: 'photo' }, pic,
       el('div', { class: 'photo-body' },
-        el('p', { class: 'muted', text: `${img.colorId} · ${img.role} · ${img.width}×${img.height}` }), status,
+        el('p', { class: 'muted', text: `${colors.find((c) => c.id === img.colorId)?.name ?? img.colorId} · ${roleName(img.role)} · ${img.width}×${img.height}` }), status,
         ...labelNodes(`alt-${img.id}`, 'Texto alternativo'), altIn, save, actions));
   }
 
+  // ---- aprovar todas ----
+  const approveAll = el('button', { type: 'button', text: '', hidden: '' });
+  approveAll.addEventListener('click', async () => {
+    error.textContent = '';
+    const todo = images.filter((x) => !x.published);
+    approveAll.disabled = true;
+    let done = 0;
+    let bad = null;
+    for (const img of todo) {
+      note.textContent = `Publicando foto ${done + 1} de ${todo.length}…`;
+      const res = await api('POST', `/api/admin/images/${encodeURIComponent(img.id)}/approve`, {}).catch(() => null);
+      if (!res?.ok) { bad = { res }; break; }
+      done += 1;
+    }
+    approveAll.disabled = false;
+    note.textContent = `${done} de ${todo.length} fotos publicadas.`;
+    if (bad) { if (bad.res) fail(bad.res); else error.textContent = MESSAGES.upstream_unavailable; }
+    load();
+  });
+
   // ---- envio ----
-  const file = el('input', { id: 'photo-file', type: 'file', accept: ALLOWED.join(',') });
-  const colorSel = el('select', { id: 'photo-color' }, ...colors.map((c) => el('option', { value: c, text: c })));
-  const roleSel = el('select', { id: 'photo-role' }, ...ROLES.map(([v, l]) => el('option', { value: v, text: l })));
-  const alt = el('input', { id: 'photo-alt', maxlength: '300', placeholder: 'Descreva a foto (acessibilidade)' });
-  const send = el('button', { type: 'submit', text: 'Enviar foto' });
+  const colorSel = el('select', { id: 'photo-color' }, ...colors.map((c) => el('option', { value: c.id, text: c.name })));
+  const send = el('button', { type: 'submit', text: 'Enviar fotos', hidden: '' });
+  const warn = el('p', { class: 'error', role: 'alert' });
+  const picker = photoPicker({
+    id: 'photo-file',
+    onError: (text) => { warn.textContent = text; },
+    subject: () => [productName, colorSel.selectedOptions[0]?.textContent].filter(Boolean).join(' — '),
+    hasMain: () => images.some((x) => x.colorId === colorSel.value && x.role === 'exposicao'),
+    onChange: () => { send.hidden = !picker.size; send.textContent = picker.size > 1 ? `Enviar ${picker.size} fotos` : 'Enviar foto'; },
+  });
+  colorSel.addEventListener('change', picker.refresh);
   const form = el('form', { novalidate: '' },
-    el('label', { for: 'photo-file', text: 'Arquivo (JPEG, PNG ou WebP, até 15 MB)' }), file,
-    el('label', { for: 'photo-color', text: 'Cor' }), colorSel,
-    ...labelNodes('photo-role', 'Finalidade'), roleSel,
-    ...labelNodes('photo-alt', 'Texto alternativo'), alt, send);
+    el('label', { for: 'photo-color', text: 'Cor das fotos' }), colorSel, ...picker.nodes, warn, send);
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    error.textContent = ''; note.textContent = '';
-    const f = file.files[0];
-    if (!f) { error.textContent = 'Escolha um arquivo.'; return; }
-    if (!ALLOWED.includes(f.type)) { error.textContent = 'Formato não aceito. Use JPEG, PNG ou WebP.'; return; }
-    if (f.size > MAX_FILE_BYTES) { error.textContent = 'Arquivo acima de 15 MB.'; return; }
-    if (!alt.value.trim()) { error.textContent = 'Informe o texto alternativo.'; return; }
+    note.textContent = '';
+    warn.textContent = picker.problem();
+    if (warn.textContent) return;
     send.disabled = true;
-    const qs = new URLSearchParams({ colorId: colorSel.value, role: roleSel.value, alt: alt.value.trim() });
-    const res = await apiUpload(`/api/admin/products/${encodeURIComponent(productId)}/images?${qs}`, f).catch(() => null);
+    const r = await picker.send(`/api/admin/products/${encodeURIComponent(productId)}`, colorSel.value, (n, total) => { note.textContent = `Enviando foto ${n} de ${total}…`; });
     send.disabled = false;
-    if (!res) { error.textContent = MESSAGES.upstream_unavailable; return; }
-    if (!res.ok) { fail(res); return; }
-    file.value = ''; alt.value = '';
-    note.textContent = res.data.aspectWarning ? 'Foto enviada. Atenção: a proporção não é 3:4 (nada foi cortado).' : 'Foto enviada.';
-    load();
+    if (r.res && guard(r.res)) return;
+    note.textContent = [`${r.sent} de ${r.total} ${r.total === 1 ? 'foto enviada' : 'fotos enviadas'}.`,
+      r.sent && isAdmin ? 'Aprove abaixo para aparecer na loja.' : '', r.warned ? `Atenção: ${r.warned} fora da proporção 3:4 (nada foi cortado).` : ''].filter(Boolean).join(' ');
+    if (r.failed) warn.textContent = `Faltou enviar ${r.failed}: ${r.error} Clique em enviar para tentar de novo.`;
+    if (r.sent) load();
   });
 
   if (!colors.length) {
@@ -124,7 +142,7 @@ export function mediaSection({ productId, colors, isAdmin, guard, error }) {
   } else {
     wrap.append(form);
   }
-  wrap.append(note, grid);
+  wrap.append(note, el('div', { class: 'row' }, approveAll), grid);
   load();
   return wrap;
 }
