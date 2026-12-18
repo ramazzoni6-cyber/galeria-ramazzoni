@@ -1,4 +1,4 @@
-import { BRAND_INFO } from '../data/products.js';
+import { BRAND_INFO, STATIONS } from '../data/products.js';
 import { formatBagCountLabel } from '../utils/Formatters.js';
 
 export class Header {
@@ -68,8 +68,8 @@ export class Header {
 
     const navItems = [
       { label: 'Coleções', station: 1 },
-      { label: 'Sobre', station: 6 },
-      { label: 'Contato', station: 6 },
+      { label: 'Sobre', station: STATIONS.length - 1 },
+      { label: 'Contato', station: STATIONS.length - 1 },
     ];
 
     for (const item of navItems) {

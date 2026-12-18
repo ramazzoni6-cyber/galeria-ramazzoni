@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GALLERY_METRICS } from './Architecture.js';
 import {
   PRODUCTS,
+  STATIONS,
   getExhibitionMediaForColor,
   getProductById,
 } from '../data/products.js';
@@ -208,9 +209,10 @@ export class GalleryExhibitions {
       });
     });
 
-    // Encerramento (Estação 06)
-    this.stationAnchors.set(6, {
-      stationIndex: 6,
+    // Encerramento (última estação)
+    const last = STATIONS.length - 1;
+    this.stationAnchors.set(last, {
+      stationIndex: last,
       kind: 'outro',
       side: 'center',
       z: GALLERY_METRICS.endWallZ,

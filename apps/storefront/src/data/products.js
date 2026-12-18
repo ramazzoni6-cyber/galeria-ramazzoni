@@ -18,7 +18,7 @@ export const BRAND_INFO = Object.freeze({
     'As peças de exemplo são demonstrativas e não podem ser compradas pelo site.',
 });
 
-export const STATIONS = Object.freeze([
+export const STATIONS = [ // lista mutável só para removeRetiredSamples()
   {
     index: 0,
     code: '00',
@@ -97,7 +97,7 @@ export const STATIONS = Object.freeze([
       'Compre pelo site com pagamento seguro pelo Mercado Pago.',
     productId: null,
   },
-]);
+];
 
 function buildPilotGolaMedia(order, role, roleLabel, alt, wMd = 765, hMd = 1024, wLg = 896, hLg = 1200) {
   const isSquare = wLg === hLg;
@@ -509,6 +509,7 @@ export const PRODUCTS = [
   },
   {
     id: 'rmz-05-moletom-canguru',
+    retired: true, // não aparece na loja; só guarda o lugar da estação 5 para uma peça do painel
     stationIndex: 5,
     stationCode: '05',
     sku: 'RMZ-PROVISORIO-005',
@@ -585,6 +586,18 @@ export function applyRemoteProducts(byStation) {
     }
   }
   return applied;
+}
+
+// Tira da loja as peças de exemplo aposentadas cuja estação não recebeu peça do painel e renumera as
+// restantes (o corredor e o trilho não ficam com lugar vazio). Chamar ANTES de montar a interface.
+export function removeRetiredSamples(products = PRODUCTS, stations = STATIONS) {
+  const gone = new Set(products.filter((p) => p.retired).map((p) => p.stationIndex));
+  if (!gone.size) return 0;
+  const code = (n) => String(n).padStart(2, '0');
+  const oldIndex = products.filter((p) => !p.retired).sort((a, b) => a.stationIndex - b.stationIndex);
+  products.splice(0, products.length, ...oldIndex.map((p, i) => Object.freeze({ ...p, stationIndex: i + 1, stationCode: code(i + 1) })));
+  stations.splice(0, stations.length, ...stations.filter((s) => !gone.has(s.index)).map((s, i) => ({ ...s, index: i, code: code(i) })));
+  return gone.size;
 }
 
 export function getProductById(productId) {

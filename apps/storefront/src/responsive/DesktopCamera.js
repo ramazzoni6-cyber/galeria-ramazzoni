@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STATIONS } from '../data/products.js';
 
 /**
  * Perfil de Câmera Desktop e Tablet Largo (Seção 6):
@@ -48,9 +49,10 @@ export class DesktopCameraProfile {
   }
 
   evaluateProgress(continuousStationProgress, viewport, isZoomed = false) {
-    const clamped = THREE.MathUtils.clamp(continuousStationProgress, 0, 6);
+    const last = STATIONS.length - 1;
+    const clamped = THREE.MathUtils.clamp(continuousStationProgress, 0, last);
     const indexA = Math.floor(clamped);
-    const indexB = Math.min(6, indexA + 1);
+    const indexB = Math.min(last, indexA + 1);
     const t = clamped - indexA;
     const smoothT = t * t * (3 - 2 * t);
 

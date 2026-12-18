@@ -34,7 +34,7 @@ export const HELP = {
   // Pedidos e estações
   'Código de rastreio': 'Código que os Correios dão na postagem. O cliente acompanha a entrega por ele em "Meus pedidos".',
   'Cor exibida': 'Qual cor da peça fica exposta nesta estação da galeria.',
-  'Estação ativa': 'Desmarcada, a loja mostra a peça de exemplo no lugar da sua.',
+  'Estação ativa': 'Desmarcada, a sua peça sai desta estação da galeria.',
 };
 
 let seq = 0;

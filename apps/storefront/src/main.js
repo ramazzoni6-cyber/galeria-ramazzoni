@@ -5,6 +5,7 @@ import {
   getStationByIndex,
   PRODUCTS,
   applyRemoteProducts,
+  removeRetiredSamples,
 } from './data/products.js';
 import { loadRemoteCatalog } from './data/CatalogService.js';
 import { BagStore } from './state/BagStore.js';
@@ -818,6 +819,8 @@ async function bootstrap() {
     const remote = await loadRemoteCatalog({ supabaseUrl, publishableKey, baseProducts: [...PRODUCTS] });
     applyRemoteProducts(remote);
   }
+  const removed = removeRetiredSamples();
+  for (let i = 0; i < removed; i += 1) document.querySelector('#scroll-track .scroll-segment:last-child')?.remove();
   new RamazzoniGalleryApp();
 }
 

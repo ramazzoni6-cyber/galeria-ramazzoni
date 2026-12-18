@@ -23,7 +23,7 @@ async function call(ctx, method, path, body) {
   return res;
 }
 
-const SAMPLE = { 1: 'Moletom Gola', 2: 'Vestido feminino', 3: 'Conjunto estilo linho', 4: 'Calça Legging', 5: 'Moletom Canguru' };
+const SAMPLE = { 1: 'Moletom Gola', 2: 'Vestido feminino', 3: 'Conjunto estilo linho', 4: 'Calça Legging' };
 
 export function stationsView(ctx) {
   const box = el('div', {});
@@ -39,7 +39,7 @@ export function stationsView(ctx) {
 function stationCard(ctx, s, products) {
   const state = el('span', { class: s.visible ? 'badge ok' : 'badge', text: s.visible ? 'Visível na loja' : s.active ? 'Ativa, mas ainda não visível' : 'Inativa' });
   const card = el('div', { class: 'card' }, el('h3', { text: `Estação ${s.station}` }), state,
-    ...(s.visible ? [] : [el('p', { class: 'muted', text: `Enquanto isso, a loja mostra a peça de exemplo: ${SAMPLE[s.station] ?? '—'}.` })]));
+    ...(s.visible ? [] : [el('p', { class: 'muted', text: SAMPLE[s.station] ? `Enquanto isso, a loja mostra a peça de exemplo: ${SAMPLE[s.station]}.` : 'Enquanto isso, esta estação não aparece na loja.' })]));
   if (!ctx.isAdmin) {
     card.append(el('p', { class: 'muted', text: s.productSlug ? `${s.productSlug} · cor ${s.colorId}` : 'Sem produto atribuído.' }));
     return card;
