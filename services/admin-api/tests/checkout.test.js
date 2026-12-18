@@ -12,6 +12,15 @@ const KEY = 'k'.repeat(40);
 const WH = 'segredo-webhook';
 const ORDER = { id: '11111111-1111-4111-8111-111111111111', number: 7, subtotalCents: 20000, shippingCents: 1500, totalCents: 21500, items: [{ title: 'Camiseta · Preto · P', quantity: 2, unitPriceCents: 10000 }] };
 
+const PAC = '44444444-4444-4444-8444-444444444444';
+const QUOTE_INPUT = {
+  originCep: '14400000', complete: true, items: [{ quantity: 2, weightG: 500, lengthCm: 30, widthCm: 25, heightCm: 5 }],
+  methods: [
+    { id: '22222222-2222-4222-8222-222222222222', kind: 'fixed', name: 'Fixo', serviceCode: null, priceCents: 1500, extraDays: 0 },
+    { id: PAC, kind: 'correios', name: 'PAC', serviceCode: '03298', priceCents: 0, extraDays: 0 },
+  ],
+};
+
 function listen(handler) {
   return new Promise((resolve) => {
     const server = createServer(handler);
@@ -19,13 +28,16 @@ function listen(handler) {
   });
 }
 
-async function setup({ mp = true, payment = { id: 55, status: 'approved', external_reference: ORDER.id, transaction_amount: 215 }, rpcs = {} } = {}) {
+async function setup({ mp = true, payment = { id: 55, status: 'approved', external_reference: ORDER.id, transaction_amount: 215 }, rpcs = {}, freight = '18,39' } = {}) {
   const calls = [];
   const gateway = await listen((req, res) => {
     const chunks = [];
     req.on('data', (c) => chunks.push(c)).on('end', () => {
       calls.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: chunks.length ? JSON.parse(Buffer.concat(chunks)) : null });
       res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (req.url.startsWith('/token/')) return res.end('{"token":"tk"}');
+      if (req.url.startsWith('/preco/')) return res.end(JSON.stringify({ pcFinal: freight }));
+      if (req.url.startsWith('/prazo/')) return res.end('{"prazoEntrega":5}');
       res.end(JSON.stringify(req.url.startsWith('/checkout') ? { init_point: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref=abc', sandbox_init_point: 'https://sandbox.mercadopago.com.br/x' } : payment));
     });
   });
@@ -33,13 +45,16 @@ async function setup({ mp = true, payment = { id: 55, status: 'approved', extern
   const up = await startMockUpstream(clock);
   const replies = {
     store_checkout_create: { status: 200, data: ORDER },
+    store_checkout_create_quoted: { status: 200, data: ORDER },
+    shipping_quote_input: { status: 200, data: QUOTE_INPUT },
+    account_get: { status: 200, data: { addresses: [{ id: BODY.addressId, cep: '01310100' }] } },
     store_checkout_cancel: { status: 204, data: null },
     gateway_expire_pending: { status: 200, data: 0 },
     gateway_confirm_payment: { status: 200, data: 'paid' },
     ...rpcs,
   };
   up.restReply = (e) => replies[e.path.replace('rpc/', '')] ?? { status: 404, data: null };
-  const env = { STORE_ORIGIN: STORE, ...(mp ? { MP_ACCESS_TOKEN: 'APP_USR-teste', MP_WEBHOOK_SECRET: WH, PAYMENT_DB_KEY: KEY, MP_API_URL: gateway.url } : {}) };
+  const env = { STORE_ORIGIN: STORE, ...(mp ? { MP_ACCESS_TOKEN: 'APP_USR-teste', MP_WEBHOOK_SECRET: WH, PAYMENT_DB_KEY: KEY, MP_API_URL: gateway.url, CORREIOS_USER: 'u', CORREIOS_ACCESS_CODE: 'c', CORREIOS_POSTCARD: '1', CORREIOS_API_URL: gateway.url } : {}) };
   const app = await startApp({ env, upstream: up, clock });
   open.push(gateway, up, app);
   const rpc = (name) => up.rest.filter((r) => r.path === `rpc/${name}`);
@@ -99,6 +114,31 @@ test('iniciar: exige login, origem da loja, corpo válido e preço nunca vem do 
   assert.equal((await app.call('POST', '/api/checkout/start', { origin: 'https://outro.invalid', body: BODY, headers: AUTH })).status, 403);
   assert.equal((await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, items: [{ sku: 'CAM-P', quantity: 1, unitPriceCents: 1 }] }, headers: AUTH })).status, 422);
   assert.equal((await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, methodId: 'x' }, headers: AUTH })).status, 422);
+});
+
+test('iniciar com Correios: o servidor calcula o frete de novo e cria o pedido com a chave', async () => {
+  const { app, rpc, calls } = await setup();
+  const r = await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, methodId: PAC, shippingCents: 1839 }, headers: AUTH });
+  assert.equal(r.status, 201);
+  assert.ok(calls.some((c) => c.url.startsWith('/preco/v1/nacional/03298') && c.url.includes('cepDestino=01310100')));
+  assert.equal(rpc('store_checkout_create').length, 0);
+  assert.deepEqual(rpc('store_checkout_create_quoted')[0].body, {
+    p_items: BODY.items, p_method_id: PAC, p_address_id: BODY.addressId, p_key: KEY, p_shipping_cents: 1839, p_cep: '01310100',
+  });
+});
+
+test('iniciar: frete diferente do mostrado, sem resposta dos Correios ou endereço alheio não cria pedido', async () => {
+  const run = async (opts, body) => {
+    const { app, rpc } = await setup(opts);
+    const r = await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, methodId: PAC, ...body }, headers: AUTH });
+    assert.equal(rpc('store_checkout_create').length + rpc('store_checkout_create_quoted').length, 0);
+    return [r.status, r.json.error];
+  };
+  assert.deepEqual(await run({}, { shippingCents: 1 }), [409, 'shipping_changed']);
+  assert.deepEqual(await run({}, { methodId: BODY.methodId, shippingCents: 1 }), [409, 'shipping_changed']);
+  assert.deepEqual(await run({ freight: '' }, {}), [502, 'shipping_unavailable']);
+  assert.deepEqual(await run({ rpcs: { shipping_quote_input: { status: 200, data: { ...QUOTE_INPUT, complete: false } } } }, {}), [502, 'shipping_unavailable']);
+  assert.deepEqual(await run({}, { addressId: '55555555-5555-4555-8555-555555555555' }), [422, 'address_required']);
 });
 
 test('iniciar: erros do banco viram respostas claras', async () => {

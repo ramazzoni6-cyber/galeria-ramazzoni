@@ -40,3 +40,10 @@ test('só peças publicadas no painel (id UUID) podem ser compradas pelo site', 
   assert.equal(isSellable({ productId: 'rmz-01-moletom-gola' }), false);
   assert.equal(isSellable({}), false);
 });
+
+test('frete fixo, retirada e Correios podem ser pagos pelo site', async () => {
+  const { isPayableOption } = await import('../../src/ui/Checkout.js');
+  for (const kind of ['fixed', 'pickup', 'correios']) assert.equal(isPayableOption({ kind }), true, kind);
+  assert.equal(isPayableOption({ kind: 'outro' }), false);
+  assert.equal(isPayableOption(undefined), false);
+});

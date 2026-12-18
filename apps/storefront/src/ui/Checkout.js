@@ -14,6 +14,8 @@ const MESSAGES = {
   profile_required: 'Complete seu cadastro em Minha conta (nome e aceite da privacidade).',
   address_required: 'Escolha um endereço cadastrado em Minha conta.',
   shipping_method_invalid: 'Essa forma de envio não está mais disponível. Calcule de novo.',
+  shipping_changed: 'O valor do frete mudou. Confira o novo valor e escolha de novo.',
+  shipping_unavailable: 'Os Correios não responderam agora. Tente de novo ou escolha outra forma de envio.',
   too_many_pending: 'Você tem pagamentos em aberto. Conclua ou aguarde alguns instantes antes de abrir outro.',
   gateway_unavailable: 'Não consegui abrir o pagamento agora. Tente de novo em instantes.',
   rate_limited: 'Muitas tentativas. Aguarde um pouco.',
@@ -68,8 +70,8 @@ function el(tag, className, text) {
   return node;
 }
 
-// Só frete fixo e retirada podem ser pagos pelo site por enquanto.
-export const isPayableOption = (o) => o?.kind === 'fixed' || o?.kind === 'pickup';
+// Formas de envio que o servidor sabe conferir e cobrar.
+export const isPayableOption = (o) => ['fixed', 'pickup', 'correios'].includes(o?.kind);
 
 const STEPS = ['Endereço', 'Entrega', 'Pagamento'];
 const price = (c) => (c === 0 ? 'Grátis' : formatCentsToBRL(c));
@@ -253,6 +255,7 @@ export class Checkout {
               items: items.map((i) => ({ sku: i.sku, quantity: i.quantity })),
               methodId: this.methodId,
               addressId: this.addressId,
+              shippingCents: method.priceCents, // só para o servidor avisar se mudou; quem decide é ele
             });
             this.onRedirect(url);
           } catch (e) {
@@ -260,6 +263,13 @@ export class Checkout {
             const code = e?.code || (e instanceof TypeError ? 'rede' : 'desconhecido');
             status.textContent = `${MESSAGES[e.code] ?? GENERIC} (código: ${code})`;
             pay.disabled = false;
+            if (code === 'shipping_changed' || code === 'shipping_unavailable') {
+              this.quoteKey = ''; // recalcula o frete
+              this.step = 2;
+              const message = status.textContent;
+              await draw();
+              status.textContent = message;
+            }
           }
         });
         nav.append(pay);

@@ -40,7 +40,7 @@ grant insert on made, made2 to authenticated;
 
 select pg_temp.act_as('5c000000-0000-0000-0000-000000000001');
 select throws_ok($$select public.store_checkout_create('[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c1', gen_random_uuid())$$, '22023', 'address_required', 'endereço tem que ser dele');
-select throws_ok(format($$select public.store_checkout_create('[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', %L)$$, (select id from addr)), '22023', 'shipping_method_invalid', 'frete Correios ainda não');
+select throws_ok(format($$select public.store_checkout_create('[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', %L)$$, (select id from addr)), '22023', 'shipping_method_invalid', 'sozinho, o cliente não usa frete Correios');
 select throws_ok(format($$select public.store_checkout_create('[{"sku":"LOJA-RASC","quantity":1}]', '5c000000-0000-0000-0000-0000000000c1', %L)$$, (select id from addr)), 'P0002', 'variant_not_found', 'rascunho não vende');
 select throws_ok(format($$select public.store_checkout_create('[{"sku":"LOJA-P","quantity":4}]', '5c000000-0000-0000-0000-0000000000c1', %L)$$, (select id from addr)), '23514', 'insufficient_stock', 'sem estoque');
 select throws_ok(format($$select public.store_checkout_create('[{"sku":"LOJA-P","quantity":-1,"unitPriceCents":1}]', '5c000000-0000-0000-0000-0000000000c1', %L)$$, (select id from addr)), '22023', 'invalid_items', 'quantidade inválida');
@@ -77,6 +77,20 @@ select is((select quantity from public.inventory where variant_id = '5c000000-00
 select is((select status::text from public.orders where id = ((select r ->> 'id' from made2))::uuid), 'cancelled', 'pedido cancelado');
 select pg_temp.act_as('5c000000-0000-0000-0000-000000000001');
 select is(public.account_get() #>> '{orders,0,paymentStatus}', 'approved', 'cliente vê pagamento aprovado');
+reset role;
+
+-- Frete dos Correios: só com a chave do servidor, só método Correios e só para o CEP calculado.
+select pg_temp.act_as('5c000000-0000-0000-0000-000000000001');
+select throws_ok(format($$select public.store_checkout_create_quoted('chave-errada', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', %L, 1839, '01001000')$$, (select id from addr)), '42501', 'forbidden', 'frete calculado exige a chave do servidor');
+select throws_ok(format($$select public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c1', %L, 1, '01001000')$$, (select id from addr)), '22023', 'shipping_method_invalid', 'frete fixo não aceita preço de fora');
+select throws_ok(format($$select public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', %L, 0, '01001000')$$, (select id from addr)), '22023', 'shipping_method_invalid', 'frete Correios nunca é zero');
+select throws_ok(format($$select public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', %L, null, '01001000')$$, (select id from addr)), '22023', 'shipping_method_invalid', 'frete Correios exige valor');
+select throws_ok(format($$select public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', %L, 1839, '69005070')$$, (select id from addr)), '22023', 'address_required', 'CEP diferente do calculado');
+select is((public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', (select id from addr), 1839, '01001000') ->> 'totalCents')::int, 11839, 'peça + frete calculado');
+select throws_ok($$select private.create_store_order('[]', null, null, 1, '')$$, '42501', null, 'função interna fechada');
+reset role;
+set local role anon;
+select throws_ok($$select public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[]', null, null, 1, '')$$, '42501', null, 'visitante não cria pedido');
 reset role;
 select * from finish();
 rollback;

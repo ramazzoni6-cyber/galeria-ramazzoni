@@ -1,6 +1,7 @@
 import { HttpError } from './http.js';
 import { UpstreamError } from './gotrue.js';
 import { GatewayError } from './mercadopago.js';
+import { quote } from './shipping.js';
 import { parseBody, patterns, t } from './validate.js';
 
 const { SKU_RE } = patterns;
@@ -25,7 +26,7 @@ function dataError(e) {
 
 const bearer = (req) => /^Bearer ([A-Za-z0-9._-]{20,4000})$/.exec(String(req.headers.authorization ?? ''))?.[1] ?? null;
 
-export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, clientIp, mercadoPago }) {
+export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, clientIp, mercadoPago, correios = null }) {
   const enabled = Boolean(mercadoPago && config.mercadoPago);
   const wrap = (handler) => async (ctx) => {
     try {
@@ -46,6 +47,30 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
     });
   };
 
+  // Frete conferido aqui, nunca aceito do navegador: `expected` é só o valor que o cliente viu na tela.
+  // Correios: calcula de novo e cria o pedido com a chave do servidor. Fixo/retirada: o preço está no banco.
+  async function createOrder(token, { items: list, methodId, addressId, shippingCents: expected }) {
+    const same = (cents) => {
+      if (expected !== undefined && expected !== cents) throw new HttpError(409, 'shipping_changed');
+    };
+    const input = await gotrue.rpc(undefined, 'shipping_quote_input', { p_items: list });
+    const method = input?.methods?.find((m) => m.id === methodId);
+    const args = { p_items: list, p_method_id: methodId, p_address_id: addressId };
+    if (method?.kind !== 'correios') {
+      if (method) same(method.kind === 'pickup' ? 0 : method.priceCents);
+      return gotrue.rpc(token, 'store_checkout_create', args);
+    }
+    const account = await gotrue.rpc(token, 'account_get', {});
+    const cep = account?.addresses?.find((a) => a.id === addressId)?.cep;
+    if (!cep) throw new HttpError(422, 'address_required');
+    const { options } = await quote({ ...input, methods: [method] }, cep, correios, log);
+    if (!options.length) throw new HttpError(502, 'shipping_unavailable');
+    same(options[0].priceCents);
+    return gotrue.rpc(token, 'store_checkout_create_quoted', {
+      ...args, p_key: config.mercadoPago.dbKey, p_shipping_cents: options[0].priceCents, p_cep: cep,
+    });
+  }
+
   route('POST', '/api/checkout/start', {
     auth: 'none',
     public: true,
@@ -55,12 +80,14 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
       if (!token) throw new HttpError(401, 'unauthenticated');
       const { windowMs, checkoutPerClient } = config.limits;
       if (!rl.hit(`checkout:${clientIp(req, config)}`, checkoutPerClient, windowMs).ok) throw new HttpError(429, 'rate_limited');
-      const b = parseBody(body, { items, methodId: t.uuid(), addressId: t.uuid() }, { required: ['items', 'methodId', 'addressId'] });
+      const b = parseBody(body, {
+        items, methodId: t.uuid(), addressId: t.uuid(), shippingCents: t.int({ min: 0, max: 10_000_000 }),
+      }, { required: ['items', 'methodId', 'addressId'] });
 
       // Libera o estoque de quem abandonou o pagamento. Falha aqui não impede a compra.
       await gotrue.rpc(undefined, 'gateway_expire_pending', { p_key: config.mercadoPago.dbKey }).catch(() => {});
 
-      const order = await gotrue.rpc(token, 'store_checkout_create', { p_items: b.items, p_method_id: b.methodId, p_address_id: b.addressId });
+      const order = await createOrder(token, b);
       try {
         const { url } = await mercadoPago.createPreference({
           order, lines: order.items, shippingCents: order.shippingCents,
