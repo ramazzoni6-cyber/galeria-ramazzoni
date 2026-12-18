@@ -72,10 +72,12 @@ export function loadConfig(env = process.env) {
   // Loja que pode cotar frete (CORS). Várias origens separadas por vírgula; em produção, a loja publicada.
   const storeOrigins = String(env.STORE_ORIGIN ?? (env.ADMIN_ENV === 'production' ? 'https://fancy-sound-d983.dherikjcamargo.workers.dev' : '')).split(',').map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
   // Correios: só liga com as três credenciais.
-  const correios = env.CORREIOS_USER && env.CORREIOS_ACCESS_CODE && env.CORREIOS_POSTCARD
+  // Espaço ou quebra de linha colados junto com o valor fariam o login ser recusado (401).
+  const [cUser, cCode, cCard] = [env.CORREIOS_USER, env.CORREIOS_ACCESS_CODE, env.CORREIOS_POSTCARD].map((v) => (v ?? '').trim());
+  const correios = cUser && cCode && cCard
     ? Object.freeze({
       url: new URL(env.CORREIOS_API_URL || 'https://api.correios.com.br').origin,
-      user: env.CORREIOS_USER, accessCode: env.CORREIOS_ACCESS_CODE, postCard: env.CORREIOS_POSTCARD,
+      user: cUser, accessCode: cCode, postCard: cCard,
     })
     : null;
 
