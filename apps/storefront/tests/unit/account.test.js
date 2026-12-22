@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AccountService, accountConfig, parseAuthHash } from '../../src/data/AccountService.js';
+import { AccountService, accountConfig, parseAuthHash, parseOAuthReturn } from '../../src/data/AccountService.js';
 
 const env = { VITE_SUPABASE_URL: 'https://x.supabase.co/', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x', VITE_PRIVACY_URL: '/privacidade.html' };
 const reply = (status, data) => ({ ok: status < 300, status, json: async () => data });
@@ -45,4 +45,48 @@ test('recuperação de senha não abre sessão', async () => {
   assert.equal(calls[0].opt.method, 'PUT');
   assert.equal(calls[0].opt.headers.Authorization, 'Bearer REC');
   assert.equal(storage.m.size, 0);
+});
+
+test('Google: botão só com o Google ligado no Supabase', async () => {
+  const mk = (data) => new AccountService(accountConfig(env), { storage: memory(), session: memory(), fetchImpl: async () => reply(200, data) });
+  assert.equal(await mk({ external: { google: true } }).googleEnabled(), true);
+  assert.equal(await mk({ external: { google: false } }).googleEnabled(), false);
+});
+
+test('Google: PKCE — o segredo fica na aba e só o resumo vai ao Supabase', async () => {
+  const calls = [];
+  const storage = memory();
+  const session = memory();
+  const service = new AccountService(accountConfig(env), { storage, session, redirectTo: 'https://loja.test/', fetchImpl: async (url, opt) => { calls.push({ url, opt }); return reply(200, { access_token: 'AT', refresh_token: 'RT', expires_in: 3600 }); } });
+  let went = '';
+  await service.startGoogle((u) => { went = u; });
+  const u = new URL(went);
+  assert.equal(u.origin + u.pathname, 'https://x.supabase.co/auth/v1/authorize');
+  assert.equal(u.searchParams.get('provider'), 'google');
+  assert.equal(u.searchParams.get('redirect_to'), 'https://loja.test/');
+  assert.equal(u.searchParams.get('code_challenge_method'), 's256');
+  const { verifier } = JSON.parse(session.getItem('rmz_oauth'));
+  assert.ok(!went.includes(verifier), 'o segredo não sai da aba');
+  const digest = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))).toString('base64url');
+  assert.equal(u.searchParams.get('code_challenge'), digest);
+
+  assert.equal(service.hasPendingGoogle(), true);
+  await service.finishGoogle('codigo-123');
+  assert.equal(calls[0].url, 'https://x.supabase.co/auth/v1/token?grant_type=pkce');
+  assert.deepEqual(JSON.parse(calls[0].opt.body), { auth_code: 'codigo-123', code_verifier: verifier });
+  assert.deepEqual([...storage.m.values()], ['RT']);
+  assert.equal(service.hasPendingGoogle(), false, 'o código vale uma vez');
+  await assert.rejects(service.finishGoogle('codigo-123'), { code: 'oauth_expired' });
+});
+
+test('Google: login antigo expira e retorno sem início neste navegador é ignorado', async () => {
+  const session = memory();
+  const service = new AccountService(accountConfig(env), { storage: memory(), session, fetchImpl: async () => reply(200, {}) });
+  session.setItem('rmz_oauth', JSON.stringify({ verifier: 'v', at: Date.now() - 16 * 60_000 }));
+  await assert.rejects(service.finishGoogle('codigo-123'), { code: 'oauth_expired' });
+  assert.equal(parseOAuthReturn('?code=codigo-123', '', false), null, 'link de terceiros não conecta ninguém');
+  assert.deepEqual(parseOAuthReturn('?code=codigo-123&pedido=1', '', true), { code: 'codigo-123' });
+  assert.deepEqual(parseOAuthReturn('?error=access_denied', '', true), { error: true });
+  assert.deepEqual(parseOAuthReturn('', '#error=server_error', true), { error: true });
+  assert.equal(parseOAuthReturn('?code=<script>', '', true), null);
 });

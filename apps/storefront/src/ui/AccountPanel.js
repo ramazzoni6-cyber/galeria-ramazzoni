@@ -20,6 +20,7 @@ const MESSAGES = {
   return_exists: 'Você já fez uma solicitação para este pedido.',
   return_not_allowed: 'O prazo para pedir a devolução deste pedido terminou.',
   signup_disabled: 'O cadastro está temporariamente fechado.',
+  oauth_expired: 'O login com o Google demorou demais. Tente de novo.',
 };
 const MIN_PASSWORD = 6;
 const TRACK = ['Recebido', 'Pago', 'Em separação', 'Enviado', 'Entregue'];
@@ -45,6 +46,27 @@ export function orderLabel(o) {
   return o.status === 'new' && o.paymentStatus === 'pending' ? 'Aguardando pagamento' : (STATUS[o.status] ?? o.status);
 }
 let seq = 0;
+const GOOGLE_FAILED = 'O login com o Google não foi concluído. Tente de novo.';
+
+// Logotipo do Google (as quatro cores oficiais), montado sem innerHTML.
+function googleIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 48 48');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const [fill, d] of [
+    ['#EA4335', 'M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z'],
+    ['#4285F4', 'M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z'],
+    ['#FBBC05', 'M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z'],
+    ['#34A853', 'M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z'],
+  ]) {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('fill', fill);
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
+}
 
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -174,12 +196,42 @@ export class AccountPanel {
     return bar;
   }
 
+  // Botão "Continuar com Google": aparece só quando o Google está ligado no Supabase.
+  googleBlock() {
+    const box = el('div', { class: 'account-google-box' });
+    this.service.googleEnabled?.().then((on) => {
+      if (!on || !box.isConnected) return;
+      const b = el('button', { type: 'button', class: 'btn account-google' }, googleIcon(), el('span', { text: 'Continuar com Google' }));
+      b.addEventListener('click', () => this.run(b, () => this.service.startGoogle()));
+      box.append(b, el('p', { class: 'account-or', text: 'ou com e-mail' }));
+    });
+    return box;
+  }
+
+  async finishGoogle(ret) {
+    this.show(el('p', { text: 'Entrando com o Google…' }));
+    if (ret.error) {
+      this.service.cancelGoogle();
+      this.showSignIn();
+      this.say(GOOGLE_FAILED, true);
+      return;
+    }
+    try {
+      await this.service.finishGoogle(ret.code);
+      await this.showHome();
+    } catch (e) {
+      this.showSignIn();
+      this.say(MESSAGES[e?.code] ?? GOOGLE_FAILED, true);
+    }
+  }
+
   showSignIn() {
     const email = field('E-mail', { type: 'email', autocomplete: 'email', required: '' });
     const password = field('Senha', { type: 'password', autocomplete: 'current-password', required: '' });
     this.show(
       this.authTabs('Entrar'),
       el('p', { class: 'account-lead', text: 'Entre para acompanhar seus pedidos e finalizar a compra.' }),
+      this.googleBlock(),
       this.form([email.node, password.node], 'Entrar', async () => {
         await this.service.signIn(email.input.value.trim(), password.input.value);
         await this.showHome();
@@ -195,6 +247,7 @@ export class AccountPanel {
       el('ul', { class: 'account-benefits' },
         el('li', { text: 'Acompanhe seus pedidos do pagamento à entrega' }),
         el('li', { text: 'Endereços salvos para comprar mais rápido' })),
+      this.googleBlock(),
       this.form([email.node, password.node], 'Criar conta', async () => {
         if (password.input.value.length < MIN_PASSWORD) throw new AccountError('weak_password');
         await this.service.signUp(email.input.value.trim(), password.input.value);

@@ -6,6 +6,9 @@
  */
 
 const STORE_KEY = 'rmz_account';
+const OAUTH_KEY = 'rmz_oauth';
+const OAUTH_MAX_MS = 15 * 60_000;
+const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 export function accountConfig(env) {
   const url = String(env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '');
@@ -33,12 +36,26 @@ export function parseAuthHash(hash) {
   return { type, accessToken };
 }
 
+/**
+ * Volta do login com Google (fluxo PKCE: ?code=...). Só vale se ESTE navegador começou o login
+ * (pending), o que impede alguém de mandar um link que conecte a pessoa na conta de outro.
+ */
+export function parseOAuthReturn(search, hash, pending) {
+  if (!pending) return null;
+  const q = new URLSearchParams(String(search ?? ''));
+  const h = new URLSearchParams(String(hash ?? '').replace(/^#/, ''));
+  if (q.get('error') || h.get('error')) return { error: true };
+  const code = q.get('code');
+  return code && /^[\w-]{8,200}$/.test(code) ? { code } : null;
+}
+
 export class AccountService {
-  constructor({ url, key }, { fetchImpl, storage, redirectTo } = {}) {
+  constructor({ url, key }, { fetchImpl, storage, session, redirectTo } = {}) {
     this.url = url;
     this.key = key;
     this.fetch = fetchImpl ?? ((...a) => fetch(...a));
     this.storage = storage ?? window.localStorage;
+    this.session = session ?? globalThis.sessionStorage ?? null; // só o login com Google usa
     this.redirectTo = redirectTo ?? '';
     this.accessToken = null;
     this.expiresAt = 0;
@@ -111,6 +128,39 @@ export class AccountService {
   // Usa o token do link de recuperação sem abrir sessão: depois a pessoa entra com a senha nova.
   setPasswordFromRecovery(recoveryToken, password) {
     return this.request('/auth/v1/user', { method: 'PUT', body: { password }, token: recoveryToken });
+  }
+
+  // O botão do Google só aparece depois que o login com Google for ligado no Supabase.
+  googleEnabled() {
+    this.googleCheck ??= this.request('/auth/v1/settings', { method: 'GET' })
+      .then((s) => s?.external?.google === true, () => { this.googleCheck = null; return false; });
+    return this.googleCheck;
+  }
+
+  hasPendingGoogle() {
+    return Boolean(this.session?.getItem(OAUTH_KEY));
+  }
+
+  cancelGoogle() {
+    this.session.removeItem(OAUTH_KEY);
+  }
+
+  // Leva ao Google. O segredo (verifier) fica só nesta aba; o Supabase recebe apenas o resumo dele.
+  async startGoogle(go = (u) => window.location.assign(u)) {
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+    const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    this.session.setItem(OAUTH_KEY, JSON.stringify({ verifier, at: Date.now() }));
+    const q = new URLSearchParams({ provider: 'google', code_challenge: challenge, code_challenge_method: 's256' });
+    if (this.redirectTo) q.set('redirect_to', this.redirectTo);
+    go(`${this.url}/auth/v1/authorize?${q}`);
+  }
+
+  async finishGoogle(code) {
+    let pending = null;
+    try { pending = JSON.parse(this.session.getItem(OAUTH_KEY)); } catch { pending = null; }
+    this.cancelGoogle(); // cada código vale uma vez
+    if (!pending?.verifier || !(Date.now() - pending.at < OAUTH_MAX_MS)) throw new AccountError('oauth_expired');
+    this.setSession(await this.request('/auth/v1/token?grant_type=pkce', { body: { auth_code: code, code_verifier: pending.verifier } }));
   }
 
   async signOut() {

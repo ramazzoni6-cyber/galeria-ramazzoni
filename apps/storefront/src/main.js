@@ -17,7 +17,7 @@ import { BottomSheet } from './ui/BottomSheet.js';
 import { ProductDetails } from './ui/ProductDetails.js';
 import { ShoppingBag } from './ui/ShoppingBag.js';
 import { AccountPanel } from './ui/AccountPanel.js';
-import { AccountService, accountConfig, parseAuthHash } from './data/AccountService.js';
+import { AccountService, accountConfig, parseAuthHash, parseOAuthReturn } from './data/AccountService.js';
 import { FallbackCatalog } from './ui/FallbackCatalog.js';
 import { StationRail } from './navigation/StationRail.js';
 import { ScrollController } from './navigation/ScrollController.js';
@@ -166,6 +166,17 @@ class RamazzoniGalleryApp {
         else if (!this.productDetails?.isOpen()) this.requestRender(20);
       },
     });
+
+    // Volta do login com Google. O código sai do endereço na hora.
+    const oauth = parseOAuthReturn(window.location.search, window.location.hash, service.hasPendingGoogle());
+    if (oauth) {
+      const params = new URLSearchParams(window.location.search);
+      for (const k of ['code', 'error', 'error_code', 'error_description']) params.delete(k);
+      const qs = params.toString();
+      window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : ''));
+      window.setTimeout(() => this.accountPanel.open(() => this.accountPanel.finishGoogle(oauth)), 0);
+      return;
+    }
 
     // Retorno dos links de e-mail. O endereço é limpo na hora para o token não ficar no histórico.
     const link = parseAuthHash(window.location.hash);
