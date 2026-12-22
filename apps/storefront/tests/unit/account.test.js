@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AccountService, accountConfig, parseAuthHash, parseOAuthReturn } from '../../src/data/AccountService.js';
+import { AccountService, accountConfig, deleteOptions, parseAuthHash, parseOAuthReturn } from '../../src/data/AccountService.js';
 
 const env = { VITE_SUPABASE_URL: 'https://x.supabase.co/', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x', VITE_PRIVACY_URL: '/privacidade.html' };
 const reply = (status, data) => ({ ok: status < 300, status, json: async () => data });
@@ -89,4 +89,24 @@ test('Google: login antigo expira e retorno sem início neste navegador é ignor
   assert.deepEqual(parseOAuthReturn('?error=access_denied', '', true), { error: true });
   assert.deepEqual(parseOAuthReturn('', '#error=server_error', true), { error: true });
   assert.equal(parseOAuthReturn('?code=<script>', '', true), null);
+});
+
+test('excluir conta: senha para conta com e-mail; Google pede login recente', () => {
+  const now = Date.parse('2026-12-22T12:00:00Z');
+  const at = (min) => new Date(now - min * 60_000).toISOString();
+  assert.deepEqual(deleteOptions({ app_metadata: { providers: ['email'] }, last_sign_in_at: at(1) }, now), { password: true, google: false, googleFresh: false });
+  assert.deepEqual(deleteOptions({ app_metadata: { providers: ['google'] }, last_sign_in_at: at(60) }, now), { password: false, google: true, googleFresh: false });
+  assert.deepEqual(deleteOptions({ app_metadata: { providers: ['google'] }, last_sign_in_at: at(2) }, now), { password: false, google: true, googleFresh: true });
+  assert.equal(deleteOptions({ app_metadata: { providers: ['email', 'google'] }, last_sign_in_at: at(2) }, now).password, true);
+  assert.equal(deleteOptions({ app_metadata: { providers: ['google'] }, last_sign_in_at: new Date(now + 60_000).toISOString() }, now).googleFresh, false, 'data no futuro não vale');
+  assert.equal(deleteOptions(null, now).password, true);
+});
+
+test('Google: a volta lembra se era para continuar a exclusão', async () => {
+  const session = memory();
+  const service = new AccountService(accountConfig(env), { storage: memory(), session, fetchImpl: async () => reply(200, { access_token: 'A', refresh_token: 'R', expires_in: 60 }) });
+  await service.startGoogle(() => {}, 'delete');
+  assert.equal(await service.finishGoogle('codigo-123'), 'delete');
+  await service.startGoogle(() => {}, 'outra-coisa');
+  assert.equal(await service.finishGoogle('codigo-123'), '');
 });

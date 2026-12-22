@@ -8,6 +8,7 @@
 const STORE_KEY = 'rmz_account';
 const OAUTH_KEY = 'rmz_oauth';
 const OAUTH_MAX_MS = 15 * 60_000;
+const FRESH_LOGIN_MS = 10 * 60_000; // excluir a conta pelo Google exige ter entrado há pouco
 const b64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 export function accountConfig(env) {
@@ -47,6 +48,18 @@ export function parseOAuthReturn(search, hash, pending) {
   if (q.get('error') || h.get('error')) return { error: true };
   const code = q.get('code');
   return code && /^[\w-]{8,200}$/.test(code) ? { code } : null;
+}
+
+/** Como a pessoa pode confirmar a exclusão: com a senha (conta com e-mail) e/ou entrando de novo com o Google. */
+export function deleteOptions(user, now = Date.now()) {
+  const providers = Array.isArray(user?.app_metadata?.providers) ? user.app_metadata.providers : [];
+  const google = providers.includes('google');
+  const last = Date.parse(user?.last_sign_in_at ?? '');
+  return {
+    password: providers.includes('email') || !providers.length,
+    google,
+    googleFresh: google && Number.isFinite(last) && now - last >= 0 && now - last < FRESH_LOGIN_MS,
+  };
 }
 
 export class AccountService {
@@ -146,10 +159,11 @@ export class AccountService {
   }
 
   // Leva ao Google. O segredo (verifier) fica só nesta aba; o Supabase recebe apenas o resumo dele.
-  async startGoogle(go = (u) => window.location.assign(u)) {
+  // after: o que fazer na volta (ex.: 'delete' = continuar a exclusão da conta).
+  async startGoogle(go = (u) => window.location.assign(u), after = '') {
     const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
     const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-    this.session.setItem(OAUTH_KEY, JSON.stringify({ verifier, at: Date.now() }));
+    this.session.setItem(OAUTH_KEY, JSON.stringify({ verifier, at: Date.now(), after: after === 'delete' ? 'delete' : '' }));
     const q = new URLSearchParams({ provider: 'google', code_challenge: challenge, code_challenge_method: 's256' });
     if (this.redirectTo) q.set('redirect_to', this.redirectTo);
     go(`${this.url}/auth/v1/authorize?${q}`);
@@ -161,6 +175,11 @@ export class AccountService {
     this.cancelGoogle(); // cada código vale uma vez
     if (!pending?.verifier || !(Date.now() - pending.at < OAUTH_MAX_MS)) throw new AccountError('oauth_expired');
     this.setSession(await this.request('/auth/v1/token?grant_type=pkce', { body: { auth_code: code, code_verifier: pending.verifier } }));
+    return pending.after ?? '';
+  }
+
+  async getUser() {
+    return this.request('/auth/v1/user', { method: 'GET', token: await this.token() });
   }
 
   async signOut() {

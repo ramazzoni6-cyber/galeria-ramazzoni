@@ -1,5 +1,5 @@
 import { formatCentsToBRL } from '../utils/Formatters.js';
-import { AccountError } from '../data/AccountService.js';
+import { AccountError, deleteOptions } from '../data/AccountService.js';
 import { formatCep, lookupCep } from '../data/CepService.js';
 
 // Conta do cliente. Só createElement/textContent: nada vindo do servidor é interpretado como HTML.
@@ -218,7 +218,12 @@ export class AccountPanel {
       return;
     }
     try {
-      await this.service.finishGoogle(ret.code);
+      const after = await this.service.finishGoogle(ret.code);
+      if (after === 'delete') {
+        const data = await this.service.load();
+        await this.showDelete(data?.email ?? '');
+        return;
+      }
       await this.showHome();
     } catch (e) {
       this.showSignIn();
@@ -508,18 +513,46 @@ export class AccountPanel {
     URL.revokeObjectURL(url);
   }
 
-  showDelete(email) {
-    const password = field('Digite sua senha para confirmar', { type: 'password', autocomplete: 'current-password', required: '' });
-    this.show(
-      el('p', { text: 'Isso apaga o seu login e os seus dados. Pedidos já feitos são guardados sem o seu nome, por obrigação fiscal. Não dá para desfazer.' }),
-      this.form([password.node], 'Excluir definitivamente', async () => {
+  async showDelete(email) {
+    const warning = el('p', { text: 'Isso apaga o seu login e os seus dados. Pedidos já feitos são guardados sem o seu nome, por obrigação fiscal. Não dá para desfazer.' });
+    const cancel = this.link('Cancelar', () => this.showHome());
+    this.show(el('p', { text: 'Carregando…' }));
+    let opts;
+    try {
+      opts = deleteOptions(await this.service.getUser());
+    } catch (e) {
+      this.show(warning, cancel);
+      this.say(MESSAGES[e?.code] ?? 'Não foi possível carregar sua conta.', true);
+      return;
+    }
+    const done = () => { this.showSignIn(); this.say('Conta excluída.'); };
+    const parts = [];
+    if (opts.googleFresh) {
+      // Acabou de confirmar no Google: falta só o "sim" final.
+      const ok = el('input', { type: 'checkbox', id: 'acc-delete-ok', required: '' });
+      parts.push(el('p', { class: 'account-lead', text: 'Você confirmou pelo Google.' }),
+        this.form([el('div', { class: 'account-check' }, ok, el('label', { for: 'acc-delete-ok', text: 'Entendo que a exclusão não pode ser desfeita.' }))], 'Excluir definitivamente', async () => {
+          if (!ok.checked) return;
+          await this.service.deleteAccount();
+          done();
+        }));
+    } else if (opts.google) {
+      const b = el('button', { type: 'button', class: 'btn account-google' }, googleIcon(), el('span', { text: 'Confirmar com o Google' }));
+      b.addEventListener('click', () => this.run(b, () => this.service.startGoogle(undefined, 'delete')));
+      parts.push(el('p', { class: 'account-lead', text: 'Para sua segurança, confirme que é você entrando de novo com o Google.' }), b);
+    }
+    if (opts.password && !opts.googleFresh) {
+      const password = field('Digite sua senha para confirmar', { type: 'password', autocomplete: 'current-password', required: '' });
+      if (parts.length) parts.push(el('p', { class: 'account-or', text: 'ou com a senha' }));
+      parts.push(this.form([password.node], 'Excluir definitivamente', async () => {
         await this.service.signIn(email, password.input.value);
         await this.service.deleteAccount();
-        this.showSignIn();
-        this.say('Conta excluída.');
-      }),
-      this.link('Cancelar', () => this.showHome()));
+        done();
+      }));
+    }
+    this.show(warning, ...parts, cancel);
   }
+
 
   async signOut() {
     await this.service.signOut();
