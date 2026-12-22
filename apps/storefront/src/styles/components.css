@@ -868,3 +868,8 @@
 .btn.account-google svg { width: 18px; height: 18px; flex: none; }
 .account-or { display: flex; align-items: center; gap: 12px; margin: 0; font-size: .8rem; opacity: .7; }
 .account-or::before, .account-or::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .3; }
+
+/* Busca do endereço pelo CEP */
+.account-hint { margin: 2px 0 0; font-size: .8rem; opacity: .8; }
+.account-hint:empty { display: none; }
+.account-hint-link { align-self: flex-start; font-size: .8rem; }

@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
       'Content-Security-Policy-Report-Only':
-        `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:${extra}; font-src 'self'; connect-src 'self'${extra}; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
+        `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:${extra}; font-src 'self'; connect-src 'self'${extra} https://viacep.com.br; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`,
     },
   },
   build: {

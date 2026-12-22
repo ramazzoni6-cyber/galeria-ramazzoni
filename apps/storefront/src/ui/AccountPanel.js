@@ -1,5 +1,6 @@
 import { formatCentsToBRL } from '../utils/Formatters.js';
 import { AccountError } from '../data/AccountService.js';
+import { formatCep, lookupCep } from '../data/CepService.js';
 
 // Conta do cliente. Só createElement/textContent: nada vindo do servidor é interpretado como HTML.
 
@@ -452,12 +453,53 @@ export class AccountPanel {
       f.input.value = address?.[key] ?? '';
       return [key, f];
     });
+    this.cepAutofill(Object.fromEntries(inputs));
     this.show(
       this.form(inputs.map(([, f]) => f.node), 'Salvar endereço', async () => {
         await this.service.saveAddress({ id: address?.id, ...Object.fromEntries(inputs.map(([k, f]) => [k, f.input.value.trim()])) });
         await this.showHome();
       }),
       this.link('Voltar', () => this.showHome()));
+  }
+
+  // Digitou os 8 números do CEP: busca e preenche rua, bairro, cidade e UF. Não apaga o que a pessoa escreveu.
+  cepAutofill(f, lookup = lookupCep) {
+    const cep = f.cep.input;
+    const hint = el('p', { class: 'account-hint', role: 'status', 'aria-live': 'polite' });
+    const help = el('a', { class: 'account-hint-link', href: 'https://buscacepinter.correios.com.br/app/endereco/index.php', target: '_blank', rel: 'noopener noreferrer', text: 'Não sei meu CEP' });
+    f.cep.node.append(hint, help);
+    const keys = ['street', 'district', 'city', 'state'];
+    const filled = new Map(); // valores que o próprio CEP preencheu (podem ser trocados por outra busca)
+    let last = '';
+    let seqNo = 0;
+    const run = async () => {
+      cep.value = formatCep(cep.value);
+      const digits = cep.value.replace(/\D/g, '');
+      if (digits.length !== 8) { last = ''; hint.textContent = ''; return; }
+      if (digits === last) return;
+      last = digits;
+      const mine = ++seqNo;
+      hint.textContent = 'Buscando endereço…';
+      let found = null;
+      try {
+        found = await lookup(digits);
+      } catch {
+        if (mine === seqNo) hint.textContent = 'Não foi possível buscar o CEP agora. Preencha o endereço.';
+        last = '';
+        return;
+      }
+      if (mine !== seqNo || !this.opened) return;
+      if (!found) { hint.textContent = 'CEP não encontrado. Confira os números ou preencha o endereço.'; return; }
+      for (const k of keys) {
+        const input = f[k].input;
+        if (!found[k]) continue;
+        if (input.value.trim() === '' || input.value === filled.get(k)) { input.value = found[k]; filled.set(k, found[k]); }
+      }
+      hint.textContent = found.street ? 'Endereço encontrado. Confira e preencha o número.' : 'Cidade encontrada. Preencha a rua e o bairro.';
+      (found.street ? f.number : f.street).input.focus();
+    };
+    cep.addEventListener('input', run);
+    cep.addEventListener('change', run);
   }
 
   exportData(data) {
