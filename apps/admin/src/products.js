@@ -1,7 +1,7 @@
 import { api } from './api.js';
 import { brl, parseMoney } from './format.js';
 import { MESSAGES, el, messageFor } from './ui.js';
-import { photoPicker } from './photos.js';
+import { colorEditor, colorIdOf, colorProblems, planVariants } from './colors.js';
 import { labelNodes } from './help.js';
 
 // Cadastro de produtos: um cartão (foto, nome, descrição, preço, estoque) e o catálogo ao lado.
@@ -56,11 +56,10 @@ async function createProduct(data, isAdmin, photos, onPhoto) {
   let step = 'a descrição';
   try {
     await call('PATCH', `${at}/revision`, { description: data.description });
-    const colorId = slugify(data.color).slice(0, 40) || 'unica';
-    for (const size of data.sizes) {
+    for (const p of planVariants(product.slug, data.colors, data.sizes)) {
+      const size = `${p.size} da cor ${p.colorName}`;
       step = `o tamanho ${size}`;
-      const sku = `${product.slug.slice(0, 40)}-${colorId.slice(0, 14)}-${slugify(size) || 'u'}`.slice(0, 64).toUpperCase();
-      const { variant } = await call('POST', `${at}/variants`, { sku, colorId, colorName: data.color, size });
+      const { variant } = await call('POST', `${at}/variants`, p);
       if (!isAdmin) continue;
       const v = `/api/admin/variants/${encodeURIComponent(variant.id)}`;
       step = `o preço do tamanho ${size}`;
@@ -74,9 +73,11 @@ async function createProduct(data, isAdmin, photos, onPhoto) {
       step = 'as medidas';
       await call('PUT', `${at}/shipping`, { weightG: Number(m.weightG), lengthCm: Number(m.lengthCm), widthCm: Number(m.widthCm), heightCm: Number(m.heightCm) });
     }
-    step = 'todas as fotos';
-    const r = await photos.send(at, colorId, onPhoto);
-    if (r.failed) { step = `${r.failed} de ${r.total} fotos`; throw Object.assign(new Error('api'), { res: r.res }); }
+    for (const c of data.colors) {
+      step = `as fotos da cor ${c.name}`;
+      const r = await c.picker.send(at, colorIdOf(c.name), onPhoto);
+      if (r.failed) { step = `${r.failed} de ${r.total} fotos da cor ${c.name}`; throw Object.assign(new Error('api'), { res: r.res }); }
+    }
   } catch (e) {
     return { id: product.id, failed: `O produto foi criado como rascunho, mas faltou salvar ${step}: ${e.res ? messageFor(e.res) : MESSAGES.upstream_unavailable} Complete abaixo.` };
   }
@@ -90,9 +91,7 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
   // Etapas só na tela: o produto é criado de uma vez no fim, como antes (rascunho).
   const name = field('new-name', 'Nome do produto', { maxlength: '160', placeholder: 'Ex: Moletom Gola' });
   const description = field('new-desc', 'Descrição do produto', { tag: 'textarea', maxlength: '5000', rows: '4', placeholder: 'Descreva o tecido, o caimento, os detalhes…' });
-  const color = field('new-color', 'Cor', { maxlength: '60', placeholder: 'Ex: Preto' });
-  const photo = photoPicker({ id: 'new-photo', onError: fail, onChange: () => updatePreview(),
-    subject: () => [name.input.value.trim(), color.input.value.trim()].filter(Boolean).join(' — ') });
+  const photo = colorEditor({ onError: fail, onChange: () => updatePreview(), productName: () => name.input.value.trim() });
   const sizes = field('new-sizes', 'Tamanhos (separados por vírgula)', { maxlength: '100', placeholder: 'P, M, G, GG' });
   const price = field('new-price', 'Preço unitário (R$)', { inputmode: 'decimal', placeholder: '0,00' });
   const stock = field('new-stock', 'Estoque por tamanho', { inputmode: 'numeric', placeholder: '0' });
@@ -102,7 +101,7 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
   const read = () => ({
     name: name.input.value.trim(),
     description: description.input.value.trim(),
-    color: color.input.value.trim(),
+    colors: photo.read(),
     sizes: [...new Set(sizes.input.value.split(',').map((x) => x.trim()).filter(Boolean))],
     priceCents: parseMoney(price.input.value),
     stock: /^\d{1,5}$/.test(stock.input.value.trim()) ? Number(stock.input.value) : null,
@@ -115,10 +114,10 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
       && ['lengthCm', 'widthCm', 'heightCm'].every((k) => /^\d{1,3}$/.test(m[k]) && Number(m[k]) >= 1 && Number(m[k]) <= 100);
   };
   const steps = [
-    { title: 'Dados', help: 'Como o cliente vai ver o produto na galeria.', nodes: [name.node, description.node, color.node],
-      missing: (d) => [!d.name && 'nome', !d.description && 'descrição', !d.color && 'cor'] },
-    { title: 'Fotos', help: 'Escolha todas as fotos da peça de uma vez. A principal aparece no catálogo. Depois de cadastrar, aprove as fotos na tela do produto.', nodes: photo.nodes,
-      missing: () => [], problem: () => photo.problem() },
+    { title: 'Dados', help: 'Como o cliente vai ver o produto na galeria.', nodes: [name.node, description.node],
+      missing: (d) => [!d.name && 'nome', !d.description && 'descrição'] },
+    { title: 'Cores e fotos', help: 'Cadastre cada cor da peça com a amostra (a bolinha que o cliente toca na loja) e as fotos daquela cor. Depois de cadastrar, aprove as fotos na tela do produto.', nodes: photo.nodes,
+      missing: (d) => colorProblems(d.colors), problem: () => photo.problem() },
     { title: isAdmin ? 'Preço e estoque' : 'Tamanhos', help: isAdmin ? 'Um preço e um estoque iguais para cada tamanho. Dá para ajustar por tamanho depois.' : 'Preço e estoque são definidos por um administrador.',
       nodes: [sizes.node, ...(isAdmin ? [el('div', { class: 'pair' }, price.node, stock.node)] : [])],
       missing: (d) => [(!d.sizes.length || d.sizes.length > 12 || d.sizes.some((x) => x.length > 20)) && 'tamanhos (até 12, separados por vírgula)',
@@ -141,7 +140,7 @@ export function productsView({ isAdmin, guard, error, open, reload }) {
   const updatePreview = () => {
     const d = read();
     pv.name.textContent = d.name || 'Nome do produto';
-    pv.facts.textContent = [d.color, d.sizes.join(', '), isAdmin && d.priceCents > 0 ? brl(d.priceCents) : ''].filter(Boolean).join(' · ') || 'Cor · tamanhos · preço';
+    pv.facts.textContent = [d.colors.map((c) => c.name).filter(Boolean).join(', '), d.sizes.join(', '), isAdmin && d.priceCents > 0 ? brl(d.priceCents) : ''].filter(Boolean).join(' · ') || 'Cores · tamanhos · preço';
     const cover = photo.cover;
     pv.img.hidden = !cover; pv.none.hidden = Boolean(cover);
     if (cover) pv.img.src = cover.toDataURL('image/jpeg', 0.8); // miniatura pequena; data: é permitido pela CSP

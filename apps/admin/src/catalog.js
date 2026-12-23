@@ -11,6 +11,7 @@ import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
 import { labelNodes } from './help.js';
 import { variantCard, variantsTitle } from './variants.js';
+import { colorsCard } from './colors.js';
 import { MESSAGES, el, icon, messageFor } from './ui.js';
 
 // Catálogo (Fase 4): lista, rascunho, variantes e — somente para administrador — preço, disponibilidade e
@@ -119,7 +120,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
           window.scrollTo(0, y);
         } }));
     }
-    nodes.push(variantForm(id, error, reload));
+    nodes.push(colorsCard({ productId: id, slug: product.slug, variants, isAdmin, guard, error, reload }));
     if (isAdmin) nodes.push(productShippingCard({ error, guard }, id));
     nodes.push(mediaSection({ productId: id, productName: revision?.name ?? '', colors: [...new Map(variants.map((v) => [v.colorId, { id: v.colorId, name: v.colorName }])).values()], isAdmin, guard, error }));
     frame(...nodes);
@@ -165,32 +166,6 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
       if (guard(r)) return;
       if (!r.ok) { error.textContent = messageFor(r); return; }
       ok.textContent = 'Salvo.';
-    });
-    return form;
-  }
-
-  function variantForm(id, error, reload) {
-    const btn = el('button', { type: 'submit', text: 'Adicionar tamanho' });
-    const form = el('form', { novalidate: '', class: 'card' },
-      el('h3', { text: 'Adicionar tamanho ou cor' }),
-      ...field('sku', 'SKU', { maxlength: '64', required: '' }),
-      ...field('colorId', 'Cor (identificador)', { maxlength: '40', required: '', placeholder: 'preto' }),
-      ...field('colorName', 'Cor (nome)', { maxlength: '60', required: '' }),
-      ...field('size', 'Tamanho', { maxlength: '20', required: '' }),
-      el('p', { class: 'muted', text: isAdmin ? 'Preço e estoque são definidos depois de criar.' : 'Preço, disponibilidade e estoque são definidos por um administrador.' }),
-      btn);
-    form.addEventListener('submit', async (ev) => {
-      ev.preventDefault();
-      error.textContent = '';
-      btn.disabled = true;
-      const r = await api('POST', `/api/admin/products/${encodeURIComponent(id)}/variants`, {
-        sku: form.sku.value.trim(), colorId: form.colorId.value.trim(), colorName: form.colorName.value.trim(), size: form.size.value.trim(),
-      }).catch(() => null);
-      btn.disabled = false;
-      if (!r) { error.textContent = MESSAGES.upstream_unavailable; return; }
-      if (guard(r)) return;
-      if (!r.ok) { error.textContent = messageFor(r); return; }
-      reload();
     });
     return form;
   }

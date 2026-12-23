@@ -274,3 +274,20 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
 .banner-card { display: flex; flex-direction: column; gap: 8px; }
 .banner-preview { display: block; width: 100%; max-height: 260px; object-fit: contain; background: var(--paper); border: 1px solid var(--line); }
 .banner-card .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+/* Variação de cor */
+.color-list { display: grid; gap: 1rem; }
+.color-row { padding: 1rem; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.color-row-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
+.color-title { margin: 0; }
+.color-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .75rem; align-items: end; }
+.swatch-input { width: 3.5rem; height: 2.6rem; padding: .2rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; }
+.colors-card h4 { margin: 1.25rem 0 .25rem; }
+.color-existing { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: .5rem .75rem; align-items: end; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.color-existing .muted { grid-column: 1 / -1; margin: 0; }
+.color-existing .muted:empty { display: none; }
+.swatch-dot { width: 1.6rem; height: 1.6rem; margin-bottom: .5rem; border-radius: 50%; border: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .color-existing { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .color-existing button { grid-column: 1 / -1; }
+}

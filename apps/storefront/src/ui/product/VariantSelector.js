@@ -43,6 +43,8 @@ export function buildVariantSelectorDOM({
 
     const dot = document.createElement('span');
     dot.className = `color-dot color-dot-${color.id}`;
+    // Amostra cadastrada no painel (CSSOM: permitido pela CSP).
+    if (/^#[0-9A-Fa-f]{6}$/.test(color.hex ?? '')) dot.style.setProperty('background', color.hex);
     dot.setAttribute('aria-hidden', 'true');
 
     const nameSpan = document.createElement('span');

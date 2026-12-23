@@ -123,6 +123,17 @@ export class FallbackCatalog {
       const info = [colors.length > 2 ? `${colors.length} cores` : colors.join(', '),
         sizes.length > 1 ? `${sizes[0]} ao ${sizes[sizes.length - 1]}` : sizes[0] ?? ''].filter(Boolean).join(' · ');
       open.append(row, el('span', 'catalog-item-info', soldOut ? 'Esgotado no momento' : info));
+      // Mais de uma cor: bolinhas com as amostras, para o cliente ver as opções já no catálogo.
+      if ((product.colors ?? []).length > 1) {
+        const dots = el('span', 'catalog-item-colors');
+        dots.setAttribute('aria-hidden', 'true');
+        for (const c of product.colors.slice(0, 8)) {
+          const d = el('span', `color-dot color-dot-${c.id}`);
+          if (/^#[0-9A-Fa-f]{6}$/.test(c.hex ?? '')) d.style.setProperty('background', c.hex);
+          dots.append(d);
+        }
+        open.append(dots);
+      }
       card.append(open);
       grid.append(card);
     }

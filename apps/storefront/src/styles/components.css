@@ -399,6 +399,7 @@
   height: 14px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18); /* aparece também em amostra clara */
   flex-shrink: 0;
 }
 
@@ -897,3 +898,6 @@
   .site-banners-dots { bottom: 6px; }
   .site-banners-dot { width: 8px; height: 8px; }
 }
+
+/* Amostras de cor no cartão do catálogo */
+.catalog-item-colors { display: flex; gap: 6px; margin-top: 6px; }
