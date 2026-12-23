@@ -46,6 +46,8 @@ function assertProduction(env, supabaseUrl, adminOrigin, publishableKey) {
   if (problems.length) throw new Error(`Configuração de produção inválida: ${problems.join('; ')}.`);
 }
 
+const PRODUCTION_STORE_ORIGINS = 'https://ramazzoni.com.br,https://www.ramazzoni.com.br,https://fancy-sound-d983.dherikjcamargo.workers.dev';
+
 export function loadConfig(env = process.env) {
   const supabaseUrl = new URL(required(env, 'SUPABASE_URL'));
   // Credenciais só trafegam em claro para loopback (desenvolvimento).
@@ -70,7 +72,8 @@ export function loadConfig(env = process.env) {
   }
 
   // Loja que pode cotar frete (CORS). Várias origens separadas por vírgula; em produção, a loja publicada.
-  const storeOrigins = String(env.STORE_ORIGIN ?? (env.ADMIN_ENV === 'production' ? 'https://fancy-sound-d983.dherikjcamargo.workers.dev' : '')).split(',').map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
+  // A primeira é para onde o Mercado Pago devolve o cliente; o endereço antigo continua aceito.
+  const storeOrigins = String(env.STORE_ORIGIN ?? (env.ADMIN_ENV === 'production' ? PRODUCTION_STORE_ORIGINS : '')).split(',').map((s) => s.trim()).filter(Boolean).map((s) => new URL(s).origin);
   // Correios: só liga com as três credenciais.
   // Espaço ou quebra de linha colados junto com o valor fariam o login ser recusado (401).
   const [cUser, cCode, cCard] = [env.CORREIOS_USER, env.CORREIOS_ACCESS_CODE, env.CORREIOS_POSTCARD].map((v) => (v ?? '').trim());

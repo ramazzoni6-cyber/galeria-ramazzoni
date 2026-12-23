@@ -122,7 +122,7 @@ Com essas variáveis a loja também passa a ler o catálogo publicado no Supabas
 1. No painel → **Envio**: CEP de origem e métodos (PAC `03298`, SEDEX `03220`; conferir os códigos no contrato). Em cada produto, peso e medidas da peça embalada. Valor fixo e retirada já funcionam só com isso.
 2. **Correios:** o contrato precisa das APIs de Preço e Prazo liberadas. No portal Correios Web Services, gerar o *código de acesso* (Gestão de acesso a APIs).
 3. No **Render** → serviço do BFF → Environment: `CORREIOS_USER` (usuário do Meu Correios), `CORREIOS_ACCESS_CODE`, `CORREIOS_POSTCARD` (cartão de postagem). Digitar direto no Render; nunca no git nem em conversa.
-4. **Frete na loja:** já ligado. O build de produção aponta para o servidor do Render e o servidor aceita a loja `fancy-sound-d983`. Outro endereço de loja: `STORE_ORIGIN` no Render (lista separada por vírgula).
+4. **Frete na loja:** já ligado. O build de produção aponta para o servidor do Render e o servidor aceita a loja `fancy-sound-d983`. A loja fica em `ramazzoni.com.br` (o endereço `workers.dev` antigo leva o cliente para lá). Outro endereço de loja: `STORE_ORIGIN` no Render (lista separada por vírgula; a primeira é a volta do Mercado Pago).
 5. Conferir um frete no painel contra o valor do site dos Correios antes de oferecer aos clientes. Se os Correios não aparecerem, olhar `correios_quote_failed` nos logs do Render.
 
 Limites: a cotação na loja só reconhece produtos publicados com medidas; várias peças viram uma caixa (maior comprimento e largura, alturas somadas); no plano gratuito do Render a primeira cotação após inatividade demora.
