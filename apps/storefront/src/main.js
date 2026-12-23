@@ -9,6 +9,7 @@ import {
   removeRetiredSamples,
 } from './data/products.js';
 import { loadRemoteCatalog } from './data/CatalogService.js';
+import { BANNERS, loadBanners } from './data/BannerService.js';
 import { BagStore } from './state/BagStore.js';
 import { Preferences } from './state/Preferences.js';
 import { ProductSelection } from './state/ProductSelection.js';
@@ -828,8 +829,12 @@ async function bootstrap() {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (supabaseUrl && publishableKey) {
-    const remote = await loadRemoteCatalog({ supabaseUrl, publishableKey, baseProducts: [...PRODUCTS] });
+    const [remote, banners] = await Promise.all([
+      loadRemoteCatalog({ supabaseUrl, publishableKey, baseProducts: [...PRODUCTS] }),
+      loadBanners({ supabaseUrl, publishableKey }),
+    ]);
     applyRemoteProducts(remote);
+    BANNERS.push(...banners);
   }
   const removed = removeRetiredSamples();
   for (let i = 0; i < removed; i += 1) document.querySelector('#scroll-track .scroll-segment:last-child')?.remove();

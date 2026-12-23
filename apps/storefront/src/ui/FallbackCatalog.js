@@ -4,6 +4,8 @@ import {
   getExhibitionMediaForColor,
 } from '../data/products.js';
 import { formatCentsToBRL } from '../utils/Formatters.js';
+import { BANNERS } from '../data/BannerService.js';
+import { createBannerCarousel } from './BannerCarousel.js';
 
 export class FallbackCatalog {
   constructor({
@@ -35,6 +37,7 @@ export class FallbackCatalog {
   hide() {
     if (!this.container) return;
     this.container.hidden = true;
+    this.banners?.stopAutoplay?.();
   }
 
   render() {
@@ -48,6 +51,9 @@ export class FallbackCatalog {
     };
 
     const wrapper = el('div', 'catalog-container');
+    // O carrossel é criado uma vez e reaproveitado (o filtro redesenha o catálogo).
+    if (this.banners === undefined) this.banners = createBannerCarousel(BANNERS);
+    if (this.banners) wrapper.append(this.banners);
     const hero = el('header', 'catalog-head');
     const intro = el('div', 'catalog-head-text');
     intro.append(el('span', 'catalog-eyebrow', 'COLEÇÃO'), el('h1', 'catalog-title', 'Alfaiataria casual e conforto'),
@@ -138,5 +144,6 @@ export class FallbackCatalog {
       wrapper.append(about);
     }
     this.container.appendChild(wrapper);
+    this.banners?.startAutoplay?.();
   }
 }

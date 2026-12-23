@@ -878,3 +878,22 @@
 .catalog-about { display: flex; flex-direction: column; gap: 10px; margin: 56px 0 24px; padding-top: 32px; border-top: 1px solid currentColor; border-top-color: rgba(127, 112, 84, .35); scroll-margin-top: 96px; }
 .catalog-about-title { margin: 0; font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 500; }
 .catalog-about .catalog-lead { margin: 0; max-width: 62ch; }
+
+/* Banners no topo do catálogo */
+.site-banners { position: relative; margin: 0 0 28px; border-radius: var(--radius-md, 12px); overflow: hidden; background: rgba(127, 112, 84, .08); }
+.site-banner picture, .site-banner img { display: block; width: 100%; height: auto; }
+.site-banners .site-banner img { aspect-ratio: var(--banner-ratio, 3 / 1); object-fit: contain; }
+.site-banner-link { display: block; }
+.site-banner-link:focus-visible { outline: 3px solid var(--color-gold, #b08d57); outline-offset: -3px; }
+.site-banners-arrow { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .85); color: #1d1a16; font-size: 1.6rem; line-height: 1; cursor: pointer; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
+.site-banners-arrow.is-prev { left: 12px; }
+.site-banners-arrow.is-next { right: 12px; }
+.site-banners-dots { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; justify-content: center; gap: 8px; }
+.site-banners-dot { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .9); background: rgba(0, 0, 0, .35); cursor: pointer; }
+.site-banners-dot[aria-current="true"] { background: #fff; }
+@media (max-width: 640px) {
+  .site-banners { margin-bottom: 20px; border-radius: 8px; }
+  .site-banners-arrow { display: none; }
+  .site-banners-dots { bottom: 6px; }
+  .site-banners-dot { width: 8px; height: 8px; }
+}

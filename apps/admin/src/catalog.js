@@ -5,6 +5,7 @@ import { mediaSection } from './media.js';
 import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
 import { paymentsView } from './payments.js';
+import { bannersView } from './banners.js';
 import { productsView } from './products.js';
 import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
@@ -33,7 +34,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   let current = 'Início';
   const groups = () => [
     ['', [['Início', home]]],
-    ['Catálogo', [['Produtos', list], ['Estações', stations]]],
+    ['Catálogo', [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Banners', banners]] : [])]],
     ...(isAdmin ? [
       ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Envio', shipping], ['Pagamento', payments]]],
       ['Sistema', [['Usuários', users], ['Auditoria', audit]]],
@@ -77,6 +78,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     section('Início', (ctx) => dashboardView({ ...ctx, go: (name) => (targets[name] ?? list)() }), home);
   }
   function payments() { section('Pagamento', paymentsView, payments); }
+  function banners() { section('Banners', bannersView, banners); }
   function shipping() { section('Envio', shippingView, shipping); }
   function customers() { section('Clientes', customersView, customers); }
   function reports() { section('Relatórios', reportsView, reports); }

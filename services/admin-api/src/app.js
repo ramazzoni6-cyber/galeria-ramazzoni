@@ -18,6 +18,7 @@ import { registerLabelRoutes } from './labels.js';
 import { createMeusCorreios } from './meuscorreios.js';
 import { registerPublicationRoutes } from './publication.js';
 import { registerMediaRoutes } from './media.js';
+import { registerBannerRoutes } from './banners.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const EMAIL_MAX = 254;
@@ -395,6 +396,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
 
   registerCatalogRoutes({ route, gotrue, ok, log });
   registerMediaRoutes({ route, gotrue, ok, log, rl, config });
+  registerBannerRoutes({ route, gotrue, ok, log, rl, config });
   registerPublicationRoutes({ route, gotrue, ok, log, rl, config });
   registerOperationsRoutes({ route, gotrue, ok, log });
   registerOrderRoutes({ route, gotrue, ok, log, labelAvailable: Boolean(config.meusCorreios) });
