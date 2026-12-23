@@ -1,3 +1,4 @@
+import './redirect.js'; // primeiro: leva o endereço antigo para ramazzoni.com.br
 import {
   STATIONS,
   getProductById,
