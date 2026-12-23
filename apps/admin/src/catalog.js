@@ -12,6 +12,7 @@ import { publicationSection } from './publication.js';
 import { labelNodes } from './help.js';
 import { variantCard, variantsTitle } from './variants.js';
 import { colorsCard } from './colors.js';
+import { storeLinkCard } from './storelink.js';
 import { MESSAGES, el, icon, messageFor } from './ui.js';
 
 // Catálogo (Fase 4): lista, rascunho, variantes e — somente para administrador — preço, disponibilidade e
@@ -107,6 +108,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
 
     const nodes = [header(`${revision?.name ?? product.slug} · ${STATUS[product.status] ?? product.status}`, back),
       ...(message ? [el('p', { class: 'error', role: 'alert', text: message })] : []), error]; // separado: os cartões limpam `error` ao carregar
+    nodes.push(storeLinkCard(product));
     nodes.push(publishChecklist({ productId: id, product, revision, variants, isAdmin }));
     nodes.push(publicationSection({ productId: id, product, revision, isAdmin, guard, error, reload }));
     nodes.push(revision && revision.state === 'draft' ? revisionForm(id, revision, error) : newRevisionBox(id, revision, error, reload));

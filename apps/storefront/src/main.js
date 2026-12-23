@@ -10,6 +10,7 @@ import {
 } from './data/products.js';
 import { loadRemoteCatalog } from './data/CatalogService.js';
 import { BANNERS, loadBanners } from './data/BannerService.js';
+import { searchWithProduct, slugFromSearch } from './data/ProductLink.js';
 import { BagStore } from './state/BagStore.js';
 import { Preferences } from './state/Preferences.js';
 import { ProductSelection } from './state/ProductSelection.js';
@@ -62,6 +63,22 @@ class RamazzoniGalleryApp {
     this.cacheDOM();
     this.initCommercialUI();
     this.initEnvironment();
+    this.openProductFromLink();
+  }
+
+  // Link direto (?produto=slug): abre a peça assim que a loja monta. Link de peça que não existe é ignorado.
+  openProductFromLink() {
+    const slug = slugFromSearch(window.location.search);
+    if (!slug) return;
+    const product = PRODUCTS.find((p) => p.slug === slug);
+    if (!product) { this.setProductInAddress(null); return; }
+    window.setTimeout(() => this.openProductExperience(product.id), 0);
+  }
+
+  setProductInAddress(productId) {
+    const slug = productId ? getProductById(productId)?.slug ?? null : null;
+    const next = searchWithProduct(window.location.search, slug);
+    if (next !== window.location.search) window.history.replaceState(null, '', window.location.pathname + next + window.location.hash);
   }
 
   cacheDOM() {
@@ -328,8 +345,9 @@ class RamazzoniGalleryApp {
       bagStore: this.bagStore,
       onAddToBag: (id) => this.handleBuyNow(id),
       onOpenBag: () => this.shoppingBag.open(),
-      onOpenStateChange: (opened) => {
+      onOpenStateChange: (opened, productId) => {
         this.syncModalBodyLock();
+        this.setProductInAddress(opened ? productId : null);
         if (!opened) {
           this.restoreGalleryFromProductExperience();
         }

@@ -291,3 +291,10 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
   .color-existing { grid-template-columns: auto minmax(0, 1fr) auto; }
   .color-existing button { grid-column: 1 / -1; }
 }
+
+/* Link do produto na loja */
+.store-link-url { margin: .25rem 0 .5rem; overflow-wrap: anywhere; }
+.store-link-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.shell a.button-link { display: inline-block; padding: .55rem 1rem; border-radius: 8px; background: var(--ink, #1d1a16); color: #fff; text-decoration: none; font-weight: 600; }
+.shell a.button-link:hover { opacity: .9; }
+.store-link-actions button { margin: 0; }
