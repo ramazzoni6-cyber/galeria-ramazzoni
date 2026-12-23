@@ -302,13 +302,12 @@ class RamazzoniGalleryApp {
     this.header = new Header({
       container: this.headerEl,
       onNavigateStation: (stationIndex) => {
+        // No catálogo os atalhos ficam no catálogo: o 3D só abre pelo botão "Galeria 3D".
         if (document.body.classList.contains('is-catalog-mode')) {
-          if (this.webglOperational) {
-            this.switchMode('3d');
-          } else {
-            window.scrollTo({ top: 0, behavior: 'auto' });
-            return;
-          }
+          const about = stationIndex >= STATIONS.length - 1 ? document.getElementById('catalog-about') : null;
+          if (about) about.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          else window.scrollTo({ top: 0, behavior: 'smooth' });
+          return;
         }
         this.navigateToStation(stationIndex);
       },
@@ -435,7 +434,8 @@ class RamazzoniGalleryApp {
   initEnvironment() {
     const params = new URLSearchParams(window.location.search);
     const forceNoWebGL = params.get('nowebgl') === '1';
-    const forceCatalog = params.get('mode') === 'catalog';
+    // A loja abre no catálogo; a Galeria 3D é opcional (botão "Galeria 3D" ou ?mode=3d).
+    const want3d = params.get('mode') === '3d';
     const prefState = this.preferences.getState();
 
     this.breakpoints = new Breakpoints({
@@ -464,8 +464,8 @@ class RamazzoniGalleryApp {
       return;
     }
 
-    if (forceCatalog || prefState.viewMode === 'catalog') {
-      this.switchMode('catalog');
+    if (!want3d) {
+      this.switchMode('catalog', { quiet: true });
     } else {
       this.applyStationUI(0);
       if (prefState.systemReducedMotion) {
@@ -731,7 +731,7 @@ class RamazzoniGalleryApp {
     });
   }
 
-  switchMode(mode) {
+  switchMode(mode, { quiet = false } = {}) {
     if (mode === 'catalog') {
       document.body.classList.add('is-catalog-mode');
       this.preferences.setViewMode('catalog');
@@ -741,7 +741,7 @@ class RamazzoniGalleryApp {
         webglAvailable: this.webglOperational,
       });
       window.scrollTo({ top: 0, behavior: 'auto' });
-      this.announce('Catálogo editorial acessível ativado.');
+      if (!quiet) this.announce('Catálogo editorial acessível ativado.');
     } else if (this.webglOperational) {
       document.body.classList.remove('is-catalog-mode');
       this.preferences.setViewMode('3d');

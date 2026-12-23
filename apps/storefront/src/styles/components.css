@@ -873,3 +873,8 @@
 .account-hint { margin: 2px 0 0; font-size: .8rem; opacity: .8; }
 .account-hint:empty { display: none; }
 .account-hint-link { align-self: flex-start; font-size: .8rem; }
+
+/* Sobre e contato no fim do catálogo */
+.catalog-about { display: flex; flex-direction: column; gap: 10px; margin: 56px 0 24px; padding-top: 32px; border-top: 1px solid currentColor; border-top-color: rgba(127, 112, 84, .35); scroll-margin-top: 96px; }
+.catalog-about-title { margin: 0; font-size: clamp(1.4rem, 3vw, 2rem); font-weight: 500; }
+.catalog-about .catalog-lead { margin: 0; max-width: 62ch; }

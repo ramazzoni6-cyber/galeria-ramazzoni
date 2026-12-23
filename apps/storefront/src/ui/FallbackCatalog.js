@@ -1,5 +1,6 @@
 import {
   PRODUCTS,
+  STATIONS,
   getExhibitionMediaForColor,
 } from '../data/products.js';
 import { formatCentsToBRL } from '../utils/Formatters.js';
@@ -52,7 +53,7 @@ export class FallbackCatalog {
     intro.append(el('span', 'catalog-eyebrow', 'COLEÇÃO'), el('h1', 'catalog-title', 'Alfaiataria casual e conforto'),
       el('p', 'catalog-lead', this.reasonMessage || 'Peças apresentadas como obras. Escolha, veja os detalhes e receba em casa.'));
     if (this.webglAvailable && typeof this.onReturnTo3D === 'function') {
-      const back3d = el('button', 'catalog-link', 'Ver na Galeria 3D');
+      const back3d = el('button', 'catalog-link', 'Ver as peças na Galeria 3D');
       back3d.type = 'button';
       back3d.addEventListener('click', () => this.onReturnTo3D());
       intro.append(back3d);
@@ -120,6 +121,22 @@ export class FallbackCatalog {
       grid.append(card);
     }
     wrapper.append(grid);
+
+    // Sobre e contato (os atalhos "Sobre" e "Contato" do topo trazem para cá).
+    const outro = STATIONS[STATIONS.length - 1];
+    if (outro?.kind === 'outro') {
+      const about = el('section', 'catalog-about');
+      about.id = 'catalog-about';
+      about.setAttribute('aria-labelledby', 'catalog-about-title');
+      const title = el('h2', 'catalog-about-title', outro.title);
+      title.id = 'catalog-about-title';
+      about.append(el('span', 'catalog-eyebrow', 'SOBRE E CONTATO'), title, el('p', 'catalog-lead', outro.description));
+      if (outro.contactNote) about.append(el('p', 'catalog-lead', outro.contactNote));
+      const privacy = el('a', 'catalog-link', 'Política de privacidade');
+      privacy.href = '/privacidade';
+      about.append(privacy);
+      wrapper.append(about);
+    }
     this.container.appendChild(wrapper);
   }
 }

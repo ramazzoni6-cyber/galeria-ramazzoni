@@ -154,7 +154,7 @@ export class Header {
     }
 
     this.modeToggleBtnEl.disabled = false;
-    this.modeToggleBtnEl.textContent = isCatalogMode ? 'Voltar ao 3D' : 'Catálogo';
+    this.modeToggleBtnEl.textContent = isCatalogMode ? 'Galeria 3D' : 'Catálogo';
     this.modeToggleBtnEl.setAttribute('aria-pressed', isCatalogMode ? 'true' : 'false');
   }
 }
