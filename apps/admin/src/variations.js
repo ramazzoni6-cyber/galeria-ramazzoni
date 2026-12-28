@@ -105,11 +105,12 @@ export function variationsSection({ productId, slug, productName, variants, publ
     expand.textContent = all ? 'Abrir todas' : 'Fechar todas';
   });
 
+  // helpRow devolve [linha do título com o "?", texto de ajuda escondido].
+  const [titleRow, helpText] = helpRow(el('h3', { text: `Variações (${colors.length} ${colors.length === 1 ? 'cor' : 'cores'})` }), 'Variações',
+    'Cada linha é uma cor. Clique para abrir e editar os tamanhos (preço, estoque e situação), o nome e a amostra da cor e as fotos dela. Cada quadro tem o seu botão: salve um de cada vez.');
   return [
-    el('div', { class: 'bar' },
-      helpRow(el('h3', { text: `Variações (${colors.length} ${colors.length === 1 ? 'cor' : 'cores'})` }), 'Variações',
-        'Cada linha é uma cor. Clique para abrir e editar os tamanhos (preço, estoque e situação), o nome e a amostra da cor e as fotos dela. Cada quadro tem o seu botão: salve um de cada vez.'),
-      ...(colors.length > 1 ? [expand] : [])),
+    el('div', { class: 'bar' }, titleRow, ...(colors.length > 1 ? [expand] : [])),
+    helpText,
     el('div', { class: 'variation-list' },
       el('div', { class: 'variation-head', 'aria-hidden': 'true' },
         el('span', { text: 'Cor' }), el('span', { text: 'Tamanhos' }), el('span', { text: 'Preço' }), el('span', { text: 'Estoque' }), el('span', { text: 'Fotos' }), el('span', {})),
