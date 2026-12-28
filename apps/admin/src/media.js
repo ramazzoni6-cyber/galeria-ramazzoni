@@ -24,13 +24,16 @@ export function reorder(images, colorId, id, d) {
   return next.map((x) => x.id);
 }
 
-// colors: [{ id, name }]
-export function mediaSection({ productId, productName, colors, isAdmin, guard, error }) {
-  const wrap = el('div', { class: 'card' }, el('h3', { text: 'Fotos' }));
+// colors: [{ id, name }]. onlyColor: mostra e envia só as fotos dessa cor (dentro da variação).
+// onChange(images): avisa quem mostra o resumo (ex.: "3 fotos · 1 a aprovar").
+export function mediaSection({ productId, productName, colors: allColors, isAdmin, guard, error, onlyColor = '', onChange = () => {} }) {
+  const colors = onlyColor ? allColors.filter((c) => c.id === onlyColor) : allColors;
+  const sfx = onlyColor ? `-${onlyColor}` : '';
+  const wrap = el('div', { class: onlyColor ? 'variation-photos' : 'card' }, onlyColor ? el('h4', { text: 'Fotos desta cor' }) : el('h3', { text: 'Fotos' }));
   const grid = el('div', { class: 'photos' });
   const note = el('p', { class: 'muted' });
   let images = [];
-  let filter = ''; // cor escolhida no filtro; '' = todas
+  let filter = onlyColor; // cor escolhida no filtro; '' = todas
   const filterBar = el('div', { class: 'photo-filter', role: 'group', 'aria-label': 'Filtrar fotos por cor' });
 
   const fail = (res) => { if (!guard(res)) error.textContent = messageFor(res); };
@@ -40,6 +43,7 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
     if (!res) { error.textContent = MESSAGES.upstream_unavailable; return; }
     if (!res.ok) { fail(res); return; }
     images = res.data.images;
+    onChange(images);
     render();
   }
 
@@ -52,7 +56,7 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
       b.addEventListener('click', () => { filter = value; render(); });
       return b;
     };
-    filterBar.hidden = colors.length < 2;
+    filterBar.hidden = colors.length < 2 || Boolean(onlyColor);
     filterBar.replaceChildren(el('span', { class: 'muted', text: 'Mostrar:' }), chip('', 'Todas as cores', images),
       ...colors.map((c) => chip(c.id, c.name, filterImages(images, c.id))));
   }
@@ -62,11 +66,11 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
     const shown = filterImages(images, filter);
     const colorName = colors.find((c) => c.id === filter)?.name;
     grid.replaceChildren();
-    if (!shown.length) grid.append(el('p', { class: 'muted', text: filter ? `Nenhuma foto da cor ${colorName}.` : 'Nenhuma foto enviada.' }));
+    if (!shown.length) grid.append(el('p', { class: 'muted', text: filter ? `Nenhuma foto da cor ${colorName} ainda. A primeira foto deve ser a Principal.` : 'Nenhuma foto enviada.' }));
     shown.forEach((img, i) => grid.append(card(img, i, shown.length)));
     const waiting = shown.filter((x) => !x.published).length;
     approveAll.hidden = !isAdmin || waiting < 2;
-    approveAll.textContent = `Aprovar e publicar as ${waiting} fotos novas${colorName ? ` da cor ${colorName}` : ''}`;
+    approveAll.textContent = `Aprovar e publicar as ${waiting} fotos novas${colorName && !onlyColor ? ` da cor ${colorName}` : ''}`;
   }
 
   async function move(id, d) {
@@ -156,11 +160,11 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
   });
 
   // ---- envio ----
-  const colorSel = el('select', { id: 'photo-color' }, ...colors.map((c) => el('option', { value: c.id, text: c.name })));
+  const colorSel = el('select', { id: `photo-color${sfx}` }, ...colors.map((c) => el('option', { value: c.id, text: c.name })));
   const send = el('button', { type: 'submit', text: 'Enviar fotos', hidden: '' });
   const warn = el('p', { class: 'error', role: 'alert' });
   const picker = photoPicker({
-    id: 'photo-file',
+    id: `photo-file${sfx}`,
     onError: (text) => { warn.textContent = text; },
     subject: () => [productName, colorSel.selectedOptions[0]?.textContent].filter(Boolean).join(' — '),
     hasMain: () => images.some((x) => x.colorId === colorSel.value && x.role === 'exposicao'),
@@ -168,7 +172,7 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
   });
   colorSel.addEventListener('change', picker.refresh);
   const form = el('form', { novalidate: '' },
-    el('label', { for: 'photo-color', text: 'Cor das fotos' }), colorSel, ...picker.nodes, warn, send);
+    ...(onlyColor ? [] : [el('label', { for: `photo-color${sfx}`, text: 'Cor das fotos' }), colorSel]), ...picker.nodes, warn, send);
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     note.textContent = '';
@@ -181,7 +185,7 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
     note.textContent = [`${r.sent} de ${r.total} ${r.total === 1 ? 'foto enviada' : 'fotos enviadas'}.`,
       r.sent && isAdmin ? 'Aprove abaixo para aparecer na loja.' : '', r.warned ? `Atenção: ${r.warned} fora da proporção 3:4 (nada foi cortado).` : ''].filter(Boolean).join(' ');
     if (r.failed) warn.textContent = `Faltou enviar ${r.failed}: ${r.error} Clique em enviar para tentar de novo.`;
-    if (r.sent) { if (colors.length > 1) filter = colorSel.value; load(); } // mostra as fotos da cor que acabou de enviar
+    if (r.sent) { if (colors.length > 1 && !onlyColor) filter = colorSel.value; load(); } // mostra as fotos da cor que acabou de enviar
   });
 
   if (!colors.length) {

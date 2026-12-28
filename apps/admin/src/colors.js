@@ -107,8 +107,8 @@ export function colorEditor({ onError, onChange, productName }) {
   };
 }
 
-// ---- tela do produto: cores existentes + acrescentar cor ou tamanho -----------------------------
-export function colorsCard({ productId, slug, variants, isAdmin, guard, error, reload }) {
+// ---- tela do produto: peças para a lista de variações (editar cor, + tamanho na cor, + cor nova) ----
+export function colorTools({ productId, slug, variants, isAdmin, guard, error, reload }) {
   const call = async (method, path, body) => {
     const res = await api(method, path, body).catch(() => null);
     if (!res) throw Object.assign(new Error('api'), { text: MESSAGES.upstream_unavailable });
@@ -138,7 +138,7 @@ export function colorsCard({ productId, slug, variants, isAdmin, guard, error, r
   }
 
   // Cores existentes: mudar nome e amostra (vale para todos os tamanhos da cor).
-  const existing = colors.map((c) => {
+  const existing = new Map(colors.map((c) => [c.id, (() => {
     const nameId = id('n');
     const swId = id('s');
     const name = el('input', { id: nameId, maxlength: '60', value: c.name });
@@ -161,9 +161,9 @@ export function colorsCard({ productId, slug, variants, isAdmin, guard, error, r
       el('div', {}, el('label', { for: nameId, text: 'Nome' }), name),
       el('div', {}, el('label', { for: swId, text: 'Amostra' }), sw),
       save, note);
-  });
+  })()]));
   // A bolinha mostra a amostra atual (CSSOM: permitido pela CSP do painel).
-  existing.forEach((node, i) => {
+  existing.forEach((node) => {
     const dot = node.querySelector('.swatch-dot');
     const input = node.querySelector('input[type=color]');
     const paint = () => dot.style.setProperty('background', input.value);
@@ -208,49 +208,45 @@ export function colorsCard({ productId, slug, variants, isAdmin, guard, error, r
     } catch (e) { report(e); nBtn.disabled = false; nBtn.textContent = 'Adicionar cor'; }
   });
 
-  // Acrescentar um tamanho a uma cor que já existe.
-  const sColor = el('select', { id: id('sc') }, ...colors.map((c) => el('option', { value: c.id, text: c.name })));
-  const sSize = el('input', { id: id('sz'), maxlength: '20', placeholder: 'Ex: XG' });
-  const sPrice = el('input', { id: id('sp'), inputmode: 'decimal', value: reais(priceOf(colors[0]?.id)), placeholder: '0,00' });
-  const sStock = el('input', { id: id('sq'), inputmode: 'numeric', value: '0' });
-  sColor.addEventListener('change', () => { sPrice.value = reais(priceOf(sColor.value)); });
-  const sNote = el('p', { class: 'muted', role: 'status' });
-  const sBtn = el('button', { type: 'button', text: 'Adicionar tamanho' });
-  sBtn.addEventListener('click', async () => {
-    error.textContent = '';
-    sNote.textContent = '';
-    const size = sSize.value.trim();
-    const c = colors.find((x) => x.id === sColor.value);
-    if (!c) return;
-    if (!size || size.length > 20) { sNote.textContent = 'Escreva o tamanho.'; return; }
-    if (variants.some((v) => v.colorId === c.id && v.size.toUpperCase() === size.toUpperCase())) { sNote.textContent = `A cor ${c.name} já tem o tamanho ${size}.`; return; }
-    const price = isAdmin ? parse(sPrice.value) : null;
-    const stock = /^\d{1,5}$/.test(sStock.value.trim()) ? Number(sStock.value) : null;
-    if (isAdmin && !(price > 0)) { sNote.textContent = 'Informe o preço.'; return; }
-    if (isAdmin && stock === null) { sNote.textContent = 'Informe o estoque (0 se ainda não tiver).'; return; }
-    sBtn.disabled = true;
-    try {
-      const [p] = planVariants(slug, [{ colorId: c.id, name: c.name, swatch: c.swatch }], [size], variants.map((v) => v.sku));
-      const { variant } = await call('POST', `/api/admin/products/${encodeURIComponent(productId)}/variants`, p);
-      await setup(variant, price, stock);
-      reload();
-    } catch (e) { report(e); sBtn.disabled = false; }
-  });
+  // Acrescentar um tamanho a uma cor que já existe (dentro da variação).
+  function addSizeForm(c) {
+    const sSize = el('input', { id: id('sz'), maxlength: '20', placeholder: 'Ex: XG' });
+    const sPrice = el('input', { id: id('sp'), inputmode: 'decimal', value: reais(priceOf(c.id)), placeholder: '0,00' });
+    const sStock = el('input', { id: id('sq'), inputmode: 'numeric', value: '0' });
+    const sNote = el('p', { class: 'muted', role: 'status' });
+    const sBtn = el('button', { type: 'button', class: 'secondary', text: `+ Adicionar tamanho na cor ${c.name}` });
+    sBtn.addEventListener('click', async () => {
+      error.textContent = '';
+      sNote.textContent = '';
+      const size = sSize.value.trim();
+      if (!size || size.length > 20) { sNote.textContent = 'Escreva o tamanho.'; return; }
+      if (variants.some((v) => v.colorId === c.id && v.size.toUpperCase() === size.toUpperCase())) { sNote.textContent = `A cor ${c.name} já tem o tamanho ${size}.`; return; }
+      const price = isAdmin ? parse(sPrice.value) : null;
+      const stock = /^\d{1,5}$/.test(sStock.value.trim()) ? Number(sStock.value) : null;
+      if (isAdmin && !(price > 0)) { sNote.textContent = 'Informe o preço.'; return; }
+      if (isAdmin && stock === null) { sNote.textContent = 'Informe o estoque (0 se ainda não tiver).'; return; }
+      sBtn.disabled = true;
+      try {
+        const [p] = planVariants(slug, [{ colorId: c.id, name: c.name, swatch: c.swatch }], [size], variants.map((v) => v.sku));
+        const { variant } = await call('POST', `/api/admin/products/${encodeURIComponent(productId)}/variants`, p);
+        await setup(variant, price, stock);
+        reload();
+      } catch (e) { report(e); sBtn.disabled = false; }
+    });
+    return el('div', { class: 'add-size' },
+      el('div', { class: 'color-fields' }, lbl(sSize, 'Novo tamanho'), ...(isAdmin ? [lbl(sPrice, 'Preço (R$)'), lbl(sStock, 'Estoque')] : [])),
+      sBtn, sNote);
+  }
 
   const lbl = (input, text) => el('div', {}, el('label', { for: input.id, text }), input);
   const adminPair = (p, q) => (isAdmin ? [el('div', { class: 'pair' }, lbl(p, 'Preço unitário (R$)'), lbl(q, 'Estoque por tamanho'))]
     : [el('p', { class: 'muted', text: 'Preço e estoque são definidos por um administrador.' })]);
-  return el('section', { class: 'card colors-card', 'aria-label': 'Cores do produto' },
-    el('h3', { text: 'Cores do produto' }),
-    el('p', { class: 'muted', text: 'A amostra é a bolinha de cor que o cliente toca na loja para trocar a cor da peça. Depois de mudar, republique o produto.' }),
-    ...(existing.length ? existing : [el('p', { class: 'muted', text: 'Nenhuma cor cadastrada.' })]),
-    el('h4', { text: 'Adicionar cor' }),
+  const addColorCard = () => el('section', { class: 'card colors-card', 'aria-label': 'Adicionar cor' },
+    el('h3', { text: '+ Adicionar variação de cor' }),
     el('div', { class: 'color-fields' }, lbl(nName, 'Nome da cor'), lbl(nSw, 'Amostra')),
     lbl(nSizes, 'Tamanhos desta cor (separados por vírgula)'),
     ...adminPair(nPrice, nStock),
-    el('p', { class: 'muted', text: 'Depois de adicionar, envie as fotos desta cor em "Fotos" (escolha a cor na lista).' }),
-    nBtn, nNote,
-    ...(colors.length ? [el('h4', { text: 'Adicionar tamanho a uma cor' }),
-      el('div', { class: 'color-fields' }, lbl(sColor, 'Cor'), lbl(sSize, 'Tamanho')),
-      ...adminPair(sPrice, sStock), sBtn, sNote] : []));
+    el('p', { class: 'muted', text: 'Depois de adicionar, abra a variação na lista acima para enviar as fotos dela.' }),
+    nBtn, nNote);
+  return { colors, existingRow: (colorId) => existing.get(colorId), addSizeForm, addColorCard };
 }

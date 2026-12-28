@@ -1,7 +1,6 @@
 import { api } from './api.js';
 import { dashboardView } from './dashboard.js';
 import { publishChecklist } from './checklist.js';
-import { mediaSection } from './media.js';
 import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
 import { paymentsView } from './payments.js';
@@ -11,8 +10,7 @@ import { productsView } from './products.js';
 import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
 import { labelNodes } from './help.js';
-import { variantCard, variantsTitle } from './variants.js';
-import { colorsCard } from './colors.js';
+import { variationsSection } from './variations.js';
 import { storeLinkCard } from './storelink.js';
 import { MESSAGES, el, icon, messageFor } from './ui.js';
 
@@ -114,19 +112,14 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     nodes.push(publishChecklist({ productId: id, product, revision, variants, isAdmin }));
     nodes.push(publicationSection({ productId: id, product, revision, isAdmin, guard, error, reload }));
     nodes.push(revision && revision.state === 'draft' ? revisionForm(id, revision, error) : newRevisionBox(id, revision, error, reload));
-    nodes.push(...variantsTitle());
-    if (!variants.length) nodes.push(el('p', { class: 'muted', text: 'Nenhum tamanho cadastrado.' }));
-    for (const v of variants) {
-      nodes.push(variantCard(v, { isAdmin, guard, published: product.status === 'published', notice: saved?.id === v.id ? saved.text : '',
-        onSaved: async (variantId, text) => { // recarrega sem tirar a pessoa do lugar
-          const y = window.scrollY;
-          await detail(id, '', { id: variantId, text });
-          window.scrollTo(0, y);
-        } }));
-    }
-    nodes.push(colorsCard({ productId: id, slug: product.slug, variants, isAdmin, guard, error, reload }));
+    nodes.push(...variationsSection({ productId: id, slug: product.slug, productName: revision?.name ?? '', variants,
+      published: product.status === 'published', isAdmin, guard, error, reload, saved,
+      onSaved: async (variantId, text) => { // recarrega sem tirar a pessoa do lugar
+        const y = window.scrollY;
+        await detail(id, '', { id: variantId, text });
+        window.scrollTo(0, y);
+      } }));
     if (isAdmin) nodes.push(productShippingCard({ error, guard }, id));
-    nodes.push(mediaSection({ productId: id, productName: revision?.name ?? '', colors: [...new Map(variants.map((v) => [v.colorId, { id: v.colorId, name: v.colorName }])).values()], isAdmin, guard, error }));
     frame(...nodes);
   }
 
