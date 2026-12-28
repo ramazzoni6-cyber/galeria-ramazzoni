@@ -33,11 +33,17 @@ export function createMercadoPago({ accessToken, webhookSecret, apiUrl = 'https:
 
   return {
     // order: { id, number }, lines: [{title, quantity, unitPriceCents}], shippingCents, urls: { back, notification }
-    async createPreference({ order, lines, shippingCents, urls }) {
-      const items = lines.map((l, i) => ({
+    // Com cupom, o Mercado Pago não aceita item negativo: vai um item só com o total já descontado.
+    async createPreference({ order, lines, shippingCents, discountCents = 0, urls }) {
+      let items = lines.map((l, i) => ({
         id: `${order.number}-${i + 1}`, title: l.title, quantity: l.quantity, currency_id: 'BRL', unit_price: l.unitPriceCents / 100,
       }));
       if (shippingCents > 0) items.push({ id: `${order.number}-frete`, title: 'Frete', quantity: 1, currency_id: 'BRL', unit_price: shippingCents / 100 });
+      if (discountCents > 0) {
+        const total = lines.reduce((s, l) => s + l.unitPriceCents * l.quantity, 0) + shippingCents - discountCents;
+        const count = lines.reduce((s, l) => s + l.quantity, 0);
+        items = [{ id: `${order.number}`, title: `Pedido #${order.number} · Ramazzoni (${count} ${count === 1 ? 'peça' : 'peças'}, com desconto)`, quantity: 1, currency_id: 'BRL', unit_price: total / 100 }];
+      }
       const back = (state) => `${urls.back}/?pedido=${order.number}&pagamento=${state}`;
       const data = await call('/checkout/preferences', {
         method: 'POST',

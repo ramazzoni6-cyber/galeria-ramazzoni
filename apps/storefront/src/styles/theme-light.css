@@ -232,3 +232,13 @@ body.is-catalog-mode .fallback-catalog { background: var(--lt-bg); color: var(--
 .fallback-catalog .catalog-item-media { width: 100%; aspect-ratio: 3 / 4; overflow: hidden; padding: 0; }
 .fallback-catalog .catalog-item-media picture { display: block; width: 100%; height: 100%; }
 .fallback-catalog .catalog-item-media img { display: block; width: 100%; height: 100%; max-height: none; object-fit: cover; }
+
+/* Promoções (cupom e oferta relâmpago) */
+.catalog-tag.is-flash { background: #1d1a16; color: #f1d58a; }
+.catalog-item-old { color: var(--lt-ink-2); font-weight: 400; font-size: .85em; }
+.checkout-coupon { display: grid; gap: 6px; margin: 4px 0 14px; padding: 12px; border: 1px dashed var(--lt-line); border-radius: 12px; }
+.checkout-coupon label { font-weight: 600; color: var(--lt-ink); }
+.checkout-coupon-row { display: flex; gap: 8px; }
+.checkout-coupon-row input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--lt-line); border-radius: 10px; text-transform: uppercase; font: inherit; }
+.checkout-coupon-ok { margin: 0; color: #1f5c35; font-weight: 600; }
+.checkout-summary-row.is-discount { color: #1f5c35; }

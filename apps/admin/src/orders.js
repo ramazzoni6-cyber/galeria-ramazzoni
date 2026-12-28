@@ -247,7 +247,7 @@ export function ordersView(ctx) {
         el('ul', { class: 'items' }, ...items.map((i) => el('li', {},
           el('span', { text: `${i.quantity} × ${i.productName} · ${i.colorName} · ${i.size} (${i.sku})` }),
           el('strong', { text: brl(i.unitPriceCents * i.quantity) })))),
-        el('p', { text: `Produtos ${brl(order.subtotalCents)} · Frete ${brl(order.shippingCents)} · Total ${brl(order.totalCents)}` }),
+        el('p', { text: `Produtos ${brl(order.subtotalCents)} · Frete ${brl(order.shippingCents)}${order.discountCents ? ` · Desconto −${brl(order.discountCents)}${order.couponCode ? ` (cupom ${order.couponCode})` : ''}` : ''} · Total ${brl(order.totalCents)}` }),
         actions),
       el('div', { class: 'card' }, el('p', { text: `Pagamento: ${order.paymentMethod ?? 'não informado'}${order.paymentStatus === 'approved' ? ` · APROVADO em ${when(order.paidAt)}` : order.paymentStatus === 'refunded' ? ` · DEVOLVIDO ao cliente em ${when(order.refundedAt)}` : order.paymentStatus === 'pending' ? ' · aguardando pagamento no Mercado Pago' : ''}` }), ...payment.nodes, savePayment),
       labelCard(ctx, res.data, () => detailScreen(id)),

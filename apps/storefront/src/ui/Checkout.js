@@ -27,6 +27,18 @@ const MESSAGES = {
   not_found: 'O endereço ou a forma de envio não foi encontrado. Volte e escolha de novo.',
   forbidden: 'Sua conta não tem permissão para pagar pelo site.',
 };
+export const COUPON_MESSAGES = {
+  coupon_invalid: 'Cupom não encontrado. Confira o código.',
+  coupon_expired: 'Esse cupom já venceu.',
+  coupon_not_started: 'Esse cupom ainda não começou a valer.',
+  coupon_min_not_reached: 'Esse cupom pede um valor mínimo de compra maior.',
+  coupon_exhausted: 'Esse cupom já foi usado o número máximo de vezes.',
+  coupon_already_used: 'Você já usou esse cupom.',
+  coupon_not_applicable: 'Esse cupom não vale para as peças ou o frete escolhidos.',
+  validation_failed: 'Código de cupom inválido.',
+  rate_limited: 'Muitas tentativas. Aguarde um pouco.',
+};
+Object.assign(MESSAGES, COUPON_MESSAGES, { validation_failed: MESSAGES.validation_failed });
 
 // Peças do catálogo de exemplo (sem cadastro no painel) não podem ser compradas pelo site.
 const PUBLISHED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -49,6 +61,24 @@ export async function loadCheckoutConfig(apiUrl, fetchImpl = (...a) => fetch(...
   } catch {
     return false;
   }
+}
+
+export async function previewCoupon(apiUrl, token, payload, fetchImpl = (...a) => fetch(...a)) {
+  const res = await fetchImpl(`${apiUrl}/api/checkout/coupon`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw Object.assign(new Error('coupon'), { code: data?.error ?? '' });
+  return data;
+}
+
+// Valores do resumo com o cupom (o servidor confere tudo de novo na hora de pagar).
+export function totals(subtotal, shippingCents, coupon) {
+  const sub = Number.isInteger(coupon?.subtotalCents) ? coupon.subtotalCents : subtotal;
+  const discount = coupon?.discountCents ?? 0;
+  return { subtotal: sub, discount, total: Math.max(0, sub + shippingCents - discount) };
 }
 
 export async function startCheckout(apiUrl, token, payload, fetchImpl = (...a) => fetch(...a)) {
@@ -92,6 +122,7 @@ export class Checkout {
     this.methodId = '';
     this.quoteKey = '';
     this.options = [];
+    this.coupon = null;
   }
 
   // Uma consulta por vez: quem chamar durante a espera recebe a mesma resposta.
@@ -271,10 +302,50 @@ export class Checkout {
       }
 
       const method = this.options.find((o) => o.id === this.methodId && isPayableOption(o));
+      const couponKey = `${this.quoteKey}|${this.methodId}|${method?.priceCents}`;
+      if (this.coupon && this.coupon.key !== couponKey) this.coupon = null; // mudou frete ou sacola: aplica de novo
+      const sum = totals(subtotal, this.step > 1 && method ? method.priceCents : 0, this.coupon);
       if (this.step === 3) {
+        const couponBox = el('div', 'checkout-coupon');
+        if (this.coupon) {
+          const remove = el('button', 'btn btn-ghost', 'Remover');
+          remove.type = 'button';
+          remove.addEventListener('click', () => { this.coupon = null; draw(); });
+          couponBox.append(el('p', 'checkout-coupon-ok', `Cupom ${this.coupon.code} aplicado: −${formatCentsToBRL(this.coupon.discountCents)}`), remove);
+        } else {
+          const label = el('label', '', 'Tem um cupom de desconto?');
+          label.setAttribute('for', 'checkout-coupon');
+          const input = el('input');
+          Object.assign(input, { id: 'checkout-coupon', maxLength: 30, autocomplete: 'off', placeholder: 'Digite o código' });
+          input.setAttribute('autocapitalize', 'characters');
+          const apply = el('button', 'btn btn-ghost', 'Aplicar');
+          apply.type = 'submit';
+          const form = el('form', 'checkout-coupon-row');
+          form.append(input, apply);
+          form.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const code = input.value.trim().toUpperCase();
+            if (!/^[A-Z0-9][A-Z0-9_-]{2,29}$/.test(code)) { status.textContent = COUPON_MESSAGES.coupon_invalid; return; }
+            apply.disabled = true;
+            status.textContent = 'Conferindo o cupom…';
+            try {
+              const r = await previewCoupon(this.apiUrl, await this.account.token(), {
+                code, items: items.map((i) => ({ sku: i.sku, quantity: i.quantity })), shippingCents: method?.priceCents ?? 0,
+              });
+              this.coupon = { ...r, key: couponKey };
+              await draw();
+              status.textContent = 'Cupom aplicado.';
+            } catch (e) {
+              status.textContent = COUPON_MESSAGES[e?.code] ?? MESSAGES[e?.code] ?? 'Não consegui conferir o cupom agora. Tente de novo.';
+              apply.disabled = false;
+            }
+          });
+          couponBox.append(label, form);
+        }
+        panel.append(couponBox);
         panel.append(el('h3', 'checkout-heading', 'Pagamento'),
           el('p', 'checkout-help', 'Você será levado a uma página segura do Mercado Pago para pagar. Nós não vemos nem guardamos os dados do seu cartão. O pedido é confirmado assim que o pagamento for aprovado.'));
-        const pay = el('button', 'btn btn-gold', `Pagar ${formatCentsToBRL(subtotal + (method?.priceCents ?? 0))} no Mercado Pago`);
+        const pay = el('button', 'btn btn-gold', `Pagar ${formatCentsToBRL(sum.total)} no Mercado Pago`);
         pay.type = 'button';
         pay.disabled = !method;
         pay.addEventListener('click', async () => {
@@ -286,6 +357,7 @@ export class Checkout {
               methodId: this.methodId,
               addressId: this.addressId,
               shippingCents: method.priceCents, // só para o servidor avisar se mudou; quem decide é ele
+              ...(this.coupon ? { couponCode: this.coupon.code } : {}),
             });
             this.onRedirect(url);
           } catch (e) {
@@ -293,6 +365,12 @@ export class Checkout {
             const code = e?.code || (e instanceof TypeError ? 'rede' : 'desconhecido');
             status.textContent = `${MESSAGES[e.code] ?? GENERIC} (código: ${code})`;
             pay.disabled = false;
+            if (COUPON_MESSAGES[code] && code !== 'validation_failed' && code !== 'rate_limited') {
+              this.coupon = null; // cupom deixou de valer: tira e mostra o motivo
+              const message = status.textContent;
+              await draw();
+              status.textContent = message;
+            }
             if (code === 'shipping_changed' || code === 'shipping_unavailable') {
               this.quoteKey = ''; // recalcula o frete
               this.step = 2;
@@ -307,9 +385,10 @@ export class Checkout {
 
       const summary = el('div', 'checkout-summary');
       const row = (a, b, cls = '') => { const r = el('div', `checkout-summary-row ${cls}`); r.append(el('span', '', a), el('span', '', b)); return r; };
-      summary.append(row('Subtotal', formatCentsToBRL(subtotal)));
+      summary.append(row('Subtotal', formatCentsToBRL(sum.subtotal)));
       if (this.step > 1 && method) summary.append(row(`Frete · ${method.name}`, price(method.priceCents)));
-      summary.append(row('Total', formatCentsToBRL(subtotal + (this.step > 1 && method ? method.priceCents : 0)), 'is-total'));
+      if (sum.discount) summary.append(row(`Cupom ${this.coupon.code}`, `−${formatCentsToBRL(sum.discount)}`, 'is-discount'));
+      summary.append(row('Total', formatCentsToBRL(sum.total), 'is-total'));
 
       box.replaceChildren(stepper, panel, status, summary, nav);
     };

@@ -312,3 +312,11 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
 .uf-list { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
 .shell .free-region .chip { margin: 0; min-width: 8.5rem; min-height: 36px; padding: .3rem .9rem; border-radius: 999px; background: #fff; color: var(--ink); border: 1px solid var(--line); font-size: .9rem; }
 .shell .free-region .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* Promoções */
+.promos { display: grid; gap: 1rem; }
+.promo-code { display: flex; align-items: flex-end; gap: .75rem; flex-wrap: wrap; }
+.promo-code .field { flex: 1 1 14rem; }
+.coupon-code { font-family: ui-monospace, Consolas, monospace; letter-spacing: .06em; }
+.promo-products { margin: .5rem 0 1rem; padding: .75rem; border: 1px dashed var(--line); border-radius: 10px; max-height: 16rem; overflow-y: auto; }
+.shell .promos .chip { margin: 0; min-height: 34px; padding: .25rem .85rem; border-radius: 999px; background: #fff; color: var(--ink); border: 1px solid var(--line); font-size: .85rem; }

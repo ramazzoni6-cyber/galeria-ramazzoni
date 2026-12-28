@@ -199,3 +199,21 @@ test('frete grátis: confere o valor que o cliente viu e manda o valor real ao b
   assert.equal(r.status, 201, 'PAC grátis');
   assert.equal(s.rpc('store_checkout_create_quoted').at(-1).body.p_shipping_cents, 1839, 'o banco recebe o valor real e zera sozinho');
 });
+
+test('cupom: prévia com o token do cliente e código vai para o pedido', async () => {
+  const s = await setup({ rpcs: { coupon_preview: { status: 200, data: { code: 'BEMVINDO10', kind: 'percent', value: 10, discountCents: 2000, subtotalCents: 20000 } } } });
+  let r = await s.app.call('POST', '/api/checkout/coupon', { origin: STORE, headers: AUTH, body: { code: 'bemvindo10', items: BODY.items, shippingCents: 1500 } });
+  assert.equal(r.json.discountCents, 2000);
+  assert.equal(s.rpc('coupon_preview')[0].body.p_code, 'BEMVINDO10');
+  r = await s.app.call('POST', '/api/checkout/coupon', { origin: STORE, body: { code: 'X10', items: BODY.items, shippingCents: 0 } });
+  assert.equal(r.status, 401, 'sem login não consulta');
+  r = await s.app.call('POST', '/api/checkout/start', { origin: STORE, headers: AUTH, body: { ...BODY, couponCode: 'bemvindo10' } });
+  assert.equal(r.status, 201);
+  assert.equal(s.rpc('store_checkout_create').at(-1).body.p_coupon, 'BEMVINDO10');
+});
+
+test('cupom recusado pelo banco vira mensagem conhecida', async () => {
+  const s = await setup({ rpcs: { store_checkout_create: { status: 400, data: { code: '22023', message: 'coupon_expired' } } } });
+  const r = await s.app.call('POST', '/api/checkout/start', { origin: STORE, headers: AUTH, body: { ...BODY, couponCode: 'VENCIDO' } });
+  assert.deepEqual([r.status, r.json.error], [422, 'coupon_expired']);
+});

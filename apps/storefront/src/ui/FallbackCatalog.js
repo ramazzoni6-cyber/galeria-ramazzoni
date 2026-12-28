@@ -113,11 +113,16 @@ export class FallbackCatalog {
         mediaBox.appendChild(picture);
       }
       if (soldOut) mediaBox.append(el('span', 'catalog-tag is-soldout', 'Esgotado'));
+      else if (product.flashSale) mediaBox.append(el('span', 'catalog-tag is-flash', `⚡ ${product.flashSale.percent}% OFF`));
       else if (!/^[0-9a-f]{8}-/i.test(String(product.id))) mediaBox.append(el('span', 'catalog-tag', 'Em breve'));
       open.append(mediaBox);
 
       const row = el('div', 'catalog-item-row');
-      row.append(el('h2', 'catalog-item-name', product.name), el('span', 'catalog-item-price', formatCentsToBRL(product.priceCents)));
+      const priceBox = el('span', 'catalog-item-price', formatCentsToBRL(product.priceCents));
+      if (product.flashSale && Number.isInteger(product.compareAtPriceCents)) {
+        priceBox.prepend(el('s', 'catalog-item-old', formatCentsToBRL(product.compareAtPriceCents)), ' ');
+      }
+      row.append(el('h2', 'catalog-item-name', product.name), priceBox);
       const colors = (product.colors ?? []).map((c) => c.label);
       const sizes = product.sizes ?? [];
       const info = [colors.length > 2 ? `${colors.length} cores` : colors.join(', '),

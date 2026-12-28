@@ -10,6 +10,7 @@ import {
 } from './data/products.js';
 import { loadRemoteCatalog } from './data/CatalogService.js';
 import { BANNERS, loadBanners } from './data/BannerService.js';
+import { applyFlashSales, loadFlashSales } from './data/FlashSales.js';
 import { searchWithProduct, slugFromSearch } from './data/ProductLink.js';
 import { BagStore } from './state/BagStore.js';
 import { Preferences } from './state/Preferences.js';
@@ -847,11 +848,13 @@ async function bootstrap() {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (supabaseUrl && publishableKey) {
-    const [remote, banners] = await Promise.all([
+    const [remote, banners, sales] = await Promise.all([
       loadRemoteCatalog({ supabaseUrl, publishableKey, baseProducts: [...PRODUCTS] }),
       loadBanners({ supabaseUrl, publishableKey }),
+      loadFlashSales({ supabaseUrl, publishableKey }),
     ]);
     applyRemoteProducts(remote);
+    try { applyFlashSales(PRODUCTS, sales); } catch { /* oferta nunca derruba a loja */ }
     BANNERS.push(...banners);
   }
   const removed = removeRetiredSamples();

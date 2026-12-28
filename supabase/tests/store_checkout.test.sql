@@ -87,7 +87,7 @@ select throws_ok(format($$select public.store_checkout_create_quoted('chave-de-t
 select throws_ok(format($$select public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', %L, null, '01001000')$$, (select id from addr)), '22023', 'shipping_method_invalid', 'frete Correios exige valor');
 select throws_ok(format($$select public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', %L, 1839, '69005070')$$, (select id from addr)), '22023', 'address_required', 'CEP diferente do calculado');
 select is((public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[{"sku":"LOJA-P","quantity":1}]', '5c000000-0000-0000-0000-0000000000c2', (select id from addr), 1839, '01001000') ->> 'totalCents')::int, 11839, 'peça + frete calculado');
-select throws_ok($$select private.create_store_order('[]', null, null, 1, '')$$, '42501', null, 'função interna fechada');
+select throws_ok($$select private.create_store_order('[]', null, null, 1, '', null)$$, '42501', null, 'função interna fechada');
 reset role;
 set local role anon;
 select throws_ok($$select public.store_checkout_create_quoted('chave-de-teste-com-mais-de-32-caracteres', '[]', null, null, 1, '')$$, '42501', null, 'visitante não cria pedido');

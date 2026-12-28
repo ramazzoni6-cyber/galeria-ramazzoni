@@ -2,6 +2,7 @@ import { HttpError } from './http.js';
 import { UpstreamError } from './gotrue.js';
 import { GatewayError } from './mercadopago.js';
 import { applyFreeShipping, quote } from './shipping.js';
+import { CODE_RE } from './promotions.js';
 import { parseBody, patterns, t } from './validate.js';
 
 const { SKU_RE } = patterns;
@@ -18,7 +19,8 @@ function dataError(e) {
   if (e.code === 'P0002') return new HttpError(404, e.msg === 'variant_not_found' ? 'item_unavailable' : 'not_found');
   if (e.code === '23514') return new HttpError(409, e.msg === 'too_many_pending' ? 'too_many_pending' : 'insufficient_stock');
   if (e.code === '22023') {
-    const known = ['profile_required', 'address_required', 'shipping_method_invalid', 'price_required', 'invalid_items'];
+    const known = ['profile_required', 'address_required', 'shipping_method_invalid', 'price_required', 'invalid_items',
+      'coupon_invalid', 'coupon_expired', 'coupon_not_started', 'coupon_min_not_reached', 'coupon_exhausted', 'coupon_already_used', 'coupon_not_applicable'];
     return new HttpError(422, known.includes(e.msg) ? e.msg : 'validation_failed');
   }
   return new HttpError(502, 'upstream_unavailable');
@@ -49,13 +51,13 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
 
   // Frete conferido aqui, nunca aceito do navegador: `expected` é só o valor que o cliente viu na tela.
   // Correios: calcula de novo e cria o pedido com a chave do servidor. Fixo/retirada: o preço está no banco.
-  async function createOrder(token, { items: list, methodId, addressId, shippingCents: expected }) {
+  async function createOrder(token, { items: list, methodId, addressId, shippingCents: expected, couponCode }) {
     const same = (cents) => {
       if (expected !== undefined && expected !== cents) throw new HttpError(409, 'shipping_changed');
     };
     const input = await gotrue.rpc(undefined, 'shipping_quote_input', { p_items: list });
     const method = input?.methods?.find((m) => m.id === methodId);
-    const args = { p_items: list, p_method_id: methodId, p_address_id: addressId };
+    const args = { p_items: list, p_method_id: methodId, p_address_id: addressId, ...(couponCode ? { p_coupon: couponCode.toUpperCase() } : {}) };
     const account = await gotrue.rpc(token, 'account_get', {});
     const cep = account?.addresses?.find((a) => a.id === addressId)?.cep;
     if (method?.kind !== 'correios') {
@@ -87,6 +89,7 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
       if (!rl.hit(`checkout:${clientIp(req, config)}`, checkoutPerClient, windowMs).ok) throw new HttpError(429, 'rate_limited');
       const b = parseBody(body, {
         items, methodId: t.uuid(), addressId: t.uuid(), shippingCents: t.int({ min: 0, max: 10_000_000 }),
+        couponCode: t.str({ max: 30, re: /^$|^[A-Za-z0-9][A-Za-z0-9_-]{2,29}$/ }),
       }, { required: ['items', 'methodId', 'addressId'] });
 
       // Libera o estoque de quem abandonou o pagamento. Falha aqui não impede a compra.
@@ -95,7 +98,7 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
       const order = await createOrder(token, b);
       try {
         const { url } = await mercadoPago.createPreference({
-          order, lines: order.items, shippingCents: order.shippingCents,
+          order, lines: order.items, shippingCents: order.shippingCents, discountCents: order.discountCents ?? 0,
           urls: { back: config.storeOrigins[0], notification: `${config.mercadoPago.publicApiUrl}/api/checkout/webhook` },
         });
         log('checkout_started', { order: order.number });
@@ -106,6 +109,23 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
         log('checkout_gateway_failed', { order: order.number, status: e instanceof GatewayError ? e.status : 'unknown' });
         throw new HttpError(502, 'gateway_unavailable');
       }
+    }),
+  });
+
+  // Prévia do cupom para o cliente logado. O pedido confere tudo de novo no banco.
+  route('POST', '/api/checkout/coupon', {
+    auth: 'none',
+    public: true,
+    body: true,
+    handler: wrap(async ({ req, body }) => {
+      const token = bearer(req);
+      if (!token) throw new HttpError(401, 'unauthenticated');
+      const { windowMs, quotePerClient } = config.limits;
+      if (!rl.hit(`coupon:${clientIp(req, config)}`, quotePerClient, windowMs).ok) throw new HttpError(429, 'rate_limited');
+      const b = parseBody(body, { code: t.str({ min: 3, max: 30, re: CODE_RE }), items, shippingCents: t.int({ min: 0, max: 10_000_000 }) },
+        { required: ['code', 'items', 'shippingCents'] });
+      const r = await gotrue.rpc(token, 'coupon_preview', { p_code: b.code.toUpperCase(), p_items: b.items, p_shipping_cents: b.shippingCents });
+      return ok(200, { code: r.code, kind: r.kind, value: r.value, discountCents: r.discountCents, subtotalCents: r.subtotalCents });
     }),
   });
 

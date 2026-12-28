@@ -6,6 +6,7 @@ import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
 import { paymentsView } from './payments.js';
 import { bannersView } from './banners.js';
+import { promotionsView } from './promotions.js';
 import { productsView } from './products.js';
 import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
@@ -38,7 +39,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     ['', [['Início', home]]],
     ['Catálogo', [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Banners', banners]] : [])]],
     ...(isAdmin ? [
-      ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Envio', shipping], ['Pagamento', payments]]],
+      ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Promoções', promotions], ['Envio', shipping], ['Pagamento', payments]]],
       ['Sistema', [['Usuários', users], ['Auditoria', audit]]],
     ] : []),
   ];
@@ -82,6 +83,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   function payments() { section('Pagamento', paymentsView, payments); }
   function banners() { section('Banners', bannersView, banners); }
   function shipping() { section('Envio', shippingView, shipping); }
+  function promotions() { section('Promoções', promotionsView, promotions); }
   function customers() { section('Clientes', customersView, customers); }
   function reports() { section('Relatórios', reportsView, reports); }
   function stations() { section('Estações da galeria', stationsView, stations, 'Estações'); }

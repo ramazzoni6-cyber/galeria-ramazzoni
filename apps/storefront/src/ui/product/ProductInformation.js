@@ -1,5 +1,6 @@
 import { getVariantForSelection } from '../../data/products.js';
 import { formatCentsToBRL } from '../../utils/Formatters.js';
+import { startCountdown } from '../../data/FlashSales.js';
 import { validateExternalUrl } from '../../utils/Validation.js';
 import { buildVariantSelectorDOM } from './VariantSelector.js';
 
@@ -108,6 +109,23 @@ export class ProductInformation {
       ? formatCentsToBRL(effectivePriceCents)
       : 'Preço sob consulta';
     priceBox.appendChild(priceMain);
+    const oldPrice = activeVariant?.compareAtPriceCents ?? product.compareAtPriceCents;
+    if (product.flashSale && Number.isInteger(oldPrice) && oldPrice > effectivePriceCents) {
+      const old = document.createElement('s');
+      old.className = 'pe-price-old';
+      old.textContent = formatCentsToBRL(oldPrice);
+      priceMain.prepend(old, ' ');
+      const flash = document.createElement('p');
+      flash.className = 'pe-flash';
+      const badge = document.createElement('strong');
+      badge.textContent = `⚡ Oferta relâmpago · ${product.flashSale.percent}% OFF`;
+      const clock = document.createElement('span');
+      clock.className = 'pe-flash-clock';
+      clock.setAttribute('aria-live', 'off');
+      startCountdown(clock, product.flashSale.endsAt);
+      flash.append(badge, clock);
+      priceBox.appendChild(flash);
+    }
 
     const paymentNote = document.createElement('p');
     paymentNote.className = 'pe-payment-note';

@@ -808,3 +808,8 @@
     display: none;
   }
 }
+
+/* Oferta relâmpago */
+.pe-price-old { color: #8a8174; font-weight: 400; font-size: .7em; margin-right: .25em; }
+.pe-flash { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin: .5rem 0 0; padding: .55rem .8rem; border-radius: 10px; background: #1d1a16; color: #f1d58a; font-size: .9rem; }
+.pe-flash-clock { font-variant-numeric: tabular-nums; color: #f4f0e8; }
