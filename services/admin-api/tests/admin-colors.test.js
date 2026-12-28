@@ -26,3 +26,13 @@ test('cores: problemas de nome e sugestão de amostra', () => {
   assert.equal(suggestSwatch('Azul Marinho'), '#1f2a44');
   assert.equal(suggestSwatch('Xadrez'), null);
 });
+
+test('fotos: filtro por cor e mover dentro da cor sem bagunçar as outras', async () => {
+  const { filterImages, reorder } = await import('../../../apps/admin/src/media.js');
+  const imgs = [{ id: 'a', colorId: 'preto' }, { id: 'b', colorId: 'cinza' }, { id: 'c', colorId: 'preto' }, { id: 'd', colorId: 'cinza' }];
+  assert.deepEqual(filterImages(imgs, 'cinza').map((x) => x.id), ['b', 'd']);
+  assert.equal(filterImages(imgs, '').length, 4);
+  assert.deepEqual(reorder(imgs, 'cinza', 'd', -1), ['a', 'd', 'c', 'b']);
+  assert.deepEqual(reorder(imgs, '', 'b', 1), ['a', 'c', 'b', 'd']);
+  assert.equal(reorder(imgs, 'cinza', 'b', -1), null);
+});

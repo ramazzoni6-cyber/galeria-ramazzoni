@@ -9,12 +9,29 @@ import { MESSAGES, el, messageFor } from './ui.js';
 
 const roleName = (role) => ROLES.find(([v]) => v === role)?.[1] ?? role;
 
+// Fotos visíveis com o filtro de cor ('' = todas). Puro, para poder testar.
+export const filterImages = (images, colorId) => (colorId ? images.filter((x) => x.colorId === colorId) : images);
+// Nova ordem completa ao mover uma foto para cima/baixo dentro da lista filtrada.
+export function reorder(images, colorId, id, d) {
+  const shown = filterImages(images, colorId);
+  const i = shown.findIndex((x) => x.id === id);
+  const other = shown[i + d];
+  if (i < 0 || !other) return null;
+  const next = [...images];
+  const a = next.findIndex((x) => x.id === id);
+  const b = next.findIndex((x) => x.id === other.id);
+  [next[a], next[b]] = [next[b], next[a]];
+  return next.map((x) => x.id);
+}
+
 // colors: [{ id, name }]
 export function mediaSection({ productId, productName, colors, isAdmin, guard, error }) {
   const wrap = el('div', { class: 'card' }, el('h3', { text: 'Fotos' }));
   const grid = el('div', { class: 'photos' });
   const note = el('p', { class: 'muted' });
   let images = [];
+  let filter = ''; // cor escolhida no filtro; '' = todas
+  const filterBar = el('div', { class: 'photo-filter', role: 'group', 'aria-label': 'Filtrar fotos por cor' });
 
   const fail = (res) => { if (!guard(res)) error.textContent = messageFor(res); };
 
@@ -26,26 +43,41 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
     render();
   }
 
-  function render() {
-    grid.replaceChildren();
-    if (!images.length) grid.append(el('p', { class: 'muted', text: 'Nenhuma foto enviada.' }));
-    images.forEach((img, i) => grid.append(card(img, i)));
-    const waiting = images.filter((x) => !x.published).length;
-    approveAll.hidden = !isAdmin || waiting < 2;
-    approveAll.textContent = `Aprovar e publicar as ${waiting} fotos novas`;
+  function renderFilter() {
+    if (filter && !colors.some((c) => c.id === filter)) filter = '';
+    const chip = (value, label, list) => {
+      const waiting = list.filter((x) => !x.published).length;
+      const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(filter === value),
+        text: `${label} (${list.length})${waiting ? ` · ${waiting} a aprovar` : ''}` });
+      b.addEventListener('click', () => { filter = value; render(); });
+      return b;
+    };
+    filterBar.hidden = colors.length < 2;
+    filterBar.replaceChildren(el('span', { class: 'muted', text: 'Mostrar:' }), chip('', 'Todas as cores', images),
+      ...colors.map((c) => chip(c.id, c.name, filterImages(images, c.id))));
   }
 
-  async function move(i, d) {
-    const next = [...images];
-    const j = i + d;
-    if (j < 0 || j >= next.length) return;
-    [next[i], next[j]] = [next[j], next[i]];
-    const res = await api('PUT', `/api/admin/products/${encodeURIComponent(productId)}/images/order`, { ids: next.map((x) => x.id) });
+  function render() {
+    renderFilter();
+    const shown = filterImages(images, filter);
+    const colorName = colors.find((c) => c.id === filter)?.name;
+    grid.replaceChildren();
+    if (!shown.length) grid.append(el('p', { class: 'muted', text: filter ? `Nenhuma foto da cor ${colorName}.` : 'Nenhuma foto enviada.' }));
+    shown.forEach((img, i) => grid.append(card(img, i, shown.length)));
+    const waiting = shown.filter((x) => !x.published).length;
+    approveAll.hidden = !isAdmin || waiting < 2;
+    approveAll.textContent = `Aprovar e publicar as ${waiting} fotos novas${colorName ? ` da cor ${colorName}` : ''}`;
+  }
+
+  async function move(id, d) {
+    const ids = reorder(images, filter, id, d);
+    if (!ids) return;
+    const res = await api('PUT', `/api/admin/products/${encodeURIComponent(productId)}/images/order`, { ids });
     if (!res.ok) { fail(res); return; }
     load();
   }
 
-  function card(img, i) {
+  function card(img, i, total) {
     const pic = el('img', {
       class: 'thumb', alt: img.alt, width: '120', height: '160', loading: 'lazy',
       src: `/api/admin/images/${encodeURIComponent(img.id)}/file?v=thumb`,
@@ -53,10 +85,10 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
     const status = el('span', { class: img.published ? 'badge ok' : 'badge', text: img.published ? 'Publicada' : 'Não publicada' });
     const up = el('button', { type: 'button', class: 'secondary', text: '↑', 'aria-label': 'Mover para cima' });
     const down = el('button', { type: 'button', class: 'secondary', text: '↓', 'aria-label': 'Mover para baixo' });
-    up.addEventListener('click', () => move(i, -1));
-    down.addEventListener('click', () => move(i, 1));
+    up.addEventListener('click', () => move(img.id, -1));
+    down.addEventListener('click', () => move(img.id, 1));
     up.disabled = i === 0;
-    down.disabled = i === images.length - 1;
+    down.disabled = i === total - 1;
 
     const altIn = el('input', { id: `alt-${img.id}`, maxlength: '300', value: img.alt });
     const save = el('button', { type: 'button', text: 'Salvar texto' });
@@ -107,7 +139,7 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
   const approveAll = el('button', { type: 'button', text: '', hidden: '' });
   approveAll.addEventListener('click', async () => {
     error.textContent = '';
-    const todo = images.filter((x) => !x.published);
+    const todo = filterImages(images, filter).filter((x) => !x.published);
     approveAll.disabled = true;
     let done = 0;
     let bad = null;
@@ -149,7 +181,7 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
     note.textContent = [`${r.sent} de ${r.total} ${r.total === 1 ? 'foto enviada' : 'fotos enviadas'}.`,
       r.sent && isAdmin ? 'Aprove abaixo para aparecer na loja.' : '', r.warned ? `Atenção: ${r.warned} fora da proporção 3:4 (nada foi cortado).` : ''].filter(Boolean).join(' ');
     if (r.failed) warn.textContent = `Faltou enviar ${r.failed}: ${r.error} Clique em enviar para tentar de novo.`;
-    if (r.sent) load();
+    if (r.sent) { if (colors.length > 1) filter = colorSel.value; load(); } // mostra as fotos da cor que acabou de enviar
   });
 
   if (!colors.length) {
@@ -157,7 +189,7 @@ export function mediaSection({ productId, productName, colors, isAdmin, guard, e
   } else {
     wrap.append(form);
   }
-  wrap.append(note, el('div', { class: 'row' }, approveAll), grid);
+  wrap.append(note, filterBar, el('div', { class: 'row' }, approveAll), grid);
   load();
   return wrap;
 }

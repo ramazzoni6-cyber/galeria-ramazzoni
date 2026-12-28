@@ -298,3 +298,8 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
 .shell a.button-link { display: inline-block; padding: .55rem 1rem; border-radius: 8px; background: var(--ink, #1d1a16); color: #fff; text-decoration: none; font-weight: 600; }
 .shell a.button-link:hover { opacity: .9; }
 .store-link-actions button { margin: 0; }
+
+/* Filtro de fotos por cor */
+.photo-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 1rem 0 .5rem; }
+.shell .photo-filter .chip { margin: 0; min-height: 36px; padding: .3rem .9rem; border-radius: 999px; background: #fff; color: var(--ink); border: 1px solid var(--line); font-size: .9rem; }
+.shell .photo-filter .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
