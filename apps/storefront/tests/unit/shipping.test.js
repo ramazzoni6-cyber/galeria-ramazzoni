@@ -22,3 +22,11 @@ test('formas de pagamento: mostra só o que veio do servidor', () => {
   assert.equal(paymentText([{ name: 'Pix', maxInstallments: 1 }, { name: 'Cartão', maxInstallments: 3 }]),
     'Formas de pagamento no atendimento: Pix, Cartão (até 3x).');
 });
+
+test('aviso de frete grátis', async () => {
+  const { freeShippingNote } = await import('../../src/ui/ShippingQuote.js');
+  assert.equal(freeShippingNote(null), null);
+  assert.equal(freeShippingNote({ inRegion: true, applies: true }), 'Frete grátis para o seu CEP!');
+  assert.match(freeShippingNote({ inRegion: true, applies: false, missingCents: 5000 }), /^Faltam R\$\s?50,00 para ganhar frete grátis\.$/);
+  assert.equal(freeShippingNote({ inRegion: true, applies: false, missingCents: 0 }), null);
+});

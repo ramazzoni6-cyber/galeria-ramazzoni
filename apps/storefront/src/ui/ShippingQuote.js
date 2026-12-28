@@ -27,6 +27,14 @@ function el(tag, className, text) {
   return node;
 }
 
+// Aviso de frete grátis a partir da resposta da cotação. null = nada a dizer.
+export function freeShippingNote(info) {
+  if (!info?.inRegion) return null;
+  if (info.applies) return 'Frete grátis para o seu CEP!';
+  if (info.missingCents > 0) return `Faltam ${formatCentsToBRL(info.missingCents)} para ganhar frete grátis.`;
+  return null;
+}
+
 export class ShippingQuote {
   constructor(apiUrl) {
     this.apiUrl = apiUrl;
@@ -71,6 +79,8 @@ export class ShippingQuote {
         const data = await requestQuote(this.apiUrl, this.cep, items);
         this.lines = data.options.map((o) => `${o.name}: ${o.priceCents === 0 ? 'grátis' : formatCentsToBRL(o.priceCents)}${o.days == null ? '' : ` · até ${o.days} dia(s)`}`);
         if (!this.lines.length || data.partial) this.lines.push(this.lines.length ? 'Algumas formas de envio não responderam agora.' : FALLBACK);
+        const free = freeShippingNote(data.freeShipping);
+        if (free) this.lines.unshift(free);
       } catch {
         this.lines = [FALLBACK];
       }

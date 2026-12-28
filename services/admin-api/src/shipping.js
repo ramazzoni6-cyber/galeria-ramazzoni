@@ -42,6 +42,36 @@ export function buildPackage(items) {
   return box.weightG > 30_000 || sides.some((s) => s > 100) || sides[0] + sides[1] + sides[2] > 200 ? null : box;
 }
 
+// Estado pelo CEP (mesmas faixas do banco, private.uf_of_cep).
+const CEP_UF = [[1000, 19999, 'SP'], [20000, 28999, 'RJ'], [29000, 29999, 'ES'], [30000, 39999, 'MG'], [40000, 48999, 'BA'],
+  [49000, 49999, 'SE'], [50000, 56999, 'PE'], [57000, 57999, 'AL'], [58000, 58999, 'PB'], [59000, 59999, 'RN'],
+  [60000, 63999, 'CE'], [64000, 64999, 'PI'], [65000, 65999, 'MA'], [66000, 68899, 'PA'], [68900, 68999, 'AP'],
+  [69000, 69299, 'AM'], [69300, 69399, 'RR'], [69400, 69899, 'AM'], [69900, 69999, 'AC'], [70000, 72799, 'DF'],
+  [72800, 72999, 'GO'], [73000, 73699, 'DF'], [73700, 76799, 'GO'], [76800, 76999, 'RO'], [77000, 77999, 'TO'],
+  [78000, 78899, 'MT'], [79000, 79999, 'MS'], [80000, 87999, 'PR'], [88000, 89999, 'SC'], [90000, 99999, 'RS']];
+export const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+export function ufOfCep(cep) {
+  if (!/^\d{5}-?\d{3}$/.test(String(cep ?? ''))) return null;
+  const n = Number(String(cep).replace('-', '').slice(0, 5));
+  return CEP_UF.find(([a, b]) => n >= a && n <= b)?.[2] ?? null;
+}
+
+// Regra de frete grátis (o banco aplica de novo ao criar o pedido). Devolve as opções com preço zero onde vale
+// e um resumo para a loja: { applies, inRegion, minCents, missingCents }.
+export function applyFreeShipping(input, cep, options) {
+  const f = input?.free;
+  const uf = ufOfCep(cep);
+  if (!f?.enabled || !uf || !Array.isArray(f.ufs) || !f.ufs.includes(uf)) return { options, freeShipping: null };
+  const subtotal = Number(input.subtotalCents) || 0;
+  const reached = subtotal >= f.minCents;
+  const ids = new Set(f.methodIds ?? []);
+  const out = options.map((o) => (reached && ids.has(o.id) ? { ...o, priceCents: 0, free: true } : o));
+  return {
+    options: out,
+    freeShipping: { inRegion: true, applies: reached && out.some((o) => o.free), minCents: f.minCents, missingCents: reached ? 0 : f.minCents - subtotal },
+  };
+}
+
 export async function quote(input, destinationCep, correios, log) {
   const pack = input.complete && input.items.length ? buildPackage(input.items) : null;
   const options = [];
@@ -59,8 +89,10 @@ export async function quote(input, destinationCep, correios, log) {
     }
   }));
   options.sort((a, b) => a.order - b.order);
+  const free = applyFreeShipping(input, destinationCep, options.map(({ order, ...o }) => o));
   return {
-    options: options.map(({ order, ...o }) => o),
+    options: free.options,
+    freeShipping: free.freeShipping,
     // true = algum método dos Correios ficou de fora (sem credencial, sem medidas ou erro).
     partial: options.length < input.methods.length,
   };
@@ -111,11 +143,15 @@ export function registerShippingRoutes({ route, gotrue, ok, log, rl, config, cor
   admin('GET', '/api/admin/shipping', {
     handler: async ({ session }) => {
       const [settings, methods] = await Promise.all([
-        gotrue.rest(session.accessToken, 'GET', 'shipping_settings?select=origin_cep'),
+        gotrue.rest(session.accessToken, 'GET', 'shipping_settings?select=origin_cep,free_enabled,free_min_cents,free_ufs,free_method_ids'),
         gotrue.rest(session.accessToken, 'GET', 'shipping_methods?select=id,kind,name,service_code,price_cents,extra_days,active&order=created_at.asc'),
       ]);
       return ok(200, {
         originCep: settings?.[0]?.origin_cep ?? '',
+        free: {
+          enabled: Boolean(settings?.[0]?.free_enabled), minCents: settings?.[0]?.free_min_cents ?? 0,
+          ufs: settings?.[0]?.free_ufs ?? [], methodIds: settings?.[0]?.free_method_ids ?? [],
+        },
         correiosConfigured: Boolean(correios),
         methods: (methods ?? []).map((m) => ({ id: m.id, kind: m.kind, name: m.name, serviceCode: m.service_code, priceCents: m.price_cents, extraDays: m.extra_days, active: m.active })),
       });
@@ -127,6 +163,27 @@ export function registerShippingRoutes({ route, gotrue, ok, log, rl, config, cor
     handler: async ({ session, body }) => {
       const b = parseBody(body, { originCep: (v) => (v === '' ? '' : cep(v)) }, { required: ['originCep'] });
       await gotrue.rpc(session.accessToken, 'save_shipping_settings', { p_origin_cep: b.originCep });
+      return ok(200, {});
+    },
+  });
+
+  admin('PUT', '/api/admin/shipping/free', {
+    body: true,
+    handler: async ({ session, body }) => {
+      const list = (check, max) => (v) => {
+        if (!Array.isArray(v) || v.length > max || v.some((x) => !check(x))) throw new Error('invalid');
+        return [...new Set(v)];
+      };
+      const b = parseBody(body, {
+        enabled: t.bool(),
+        minCents: t.int({ min: 0, max: 100_000_000 }),
+        ufs: list((x) => UFS.includes(x), 27),
+        methodIds: list(isUuid, 20),
+      }, { required: ['enabled', 'minCents', 'ufs', 'methodIds'] });
+      if (b.enabled && (!b.ufs.length || !b.methodIds.length)) throw new HttpError(422, 'free_needs_regions_and_methods');
+      await gotrue.rpc(session.accessToken, 'save_free_shipping', {
+        p_enabled: b.enabled, p_min_cents: b.minCents, p_ufs: b.ufs, p_method_ids: b.methodIds,
+      });
       return ok(200, {});
     },
   });

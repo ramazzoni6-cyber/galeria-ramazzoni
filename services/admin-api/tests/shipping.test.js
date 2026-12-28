@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { createCorreios } from '../src/correios.js';
-import { buildPackage, quote } from '../src/shipping.js';
+import { applyFreeShipping, buildPackage, quote, ufOfCep } from '../src/shipping.js';
 import { createClock, startApp, startMockUpstream } from './helpers.js';
 
 const open = [];
@@ -85,4 +85,22 @@ test('cotação pública: só das origens da loja, com CORS e validação', asyn
   // A origem da loja não abre nenhuma rota do painel.
   assert.equal((await app.call('POST', '/api/auth/login', { body: { email: 'a@b.co', password: 'x' }, origin: STORE })).status, 403);
   assert.equal((await app.call('GET', '/api/admin/shipping', { origin: STORE })).status, 401);
+});
+
+test('frete grátis: estado pelo CEP, valor mínimo e só as formas escolhidas', () => {
+  assert.equal(ufOfCep('14400-000'), 'SP');
+  assert.equal(ufOfCep('69301000'), 'RR');
+  assert.equal(ufOfCep('73100000'), 'DF');
+  assert.equal(ufOfCep('abc'), null);
+  const opts = [{ id: 'a', priceCents: 1500 }, { id: 'b', priceCents: 3000 }];
+  const input = (sub, enabled = true) => ({ subtotalCents: sub, free: { enabled, minCents: 20000, ufs: ['SP', 'MG'], methodIds: ['a'] } });
+  const yes = applyFreeShipping(input(20000), '14400000', opts);
+  assert.deepEqual(yes.options.map((o) => o.priceCents), [0, 3000]);
+  assert.equal(yes.freeShipping.applies, true);
+  const short = applyFreeShipping(input(15000), '14400000', opts);
+  assert.deepEqual(short.options.map((o) => o.priceCents), [1500, 3000]);
+  assert.deepEqual(short.freeShipping, { inRegion: true, applies: false, minCents: 20000, missingCents: 5000 });
+  assert.equal(applyFreeShipping(input(90000), '90010000', opts).freeShipping, null, 'RS fora');
+  assert.equal(applyFreeShipping(input(90000, false), '14400000', opts).freeShipping, null, 'desligado');
+  assert.equal(applyFreeShipping({ subtotalCents: 1 }, '14400000', opts).options, opts, 'sem regra no banco antigo');
 });

@@ -1,6 +1,7 @@
 import { api } from './api.js';
 import { labelNodes } from './help.js';
 import { brl, parseMoney } from './format.js';
+import { freeShippingCard } from './freeshipping.js';
 import { MESSAGES, el, messageFor } from './ui.js';
 
 // Fase 12 — envio (somente administrador). Só createElement/textContent.
@@ -71,7 +72,7 @@ export function shippingView(ctx) {
   async function load() {
     const res = await call(ctx, 'GET', '/api/admin/shipping');
     if (!res) return;
-    const { originCep, correiosConfigured, methods } = res.data;
+    const { originCep, correiosConfigured, methods, free } = res.data;
     const origin = field('CEP de onde os pacotes saem', 'input', { maxlength: '9', inputmode: 'numeric', placeholder: '00000-000' });
     origin.input.value = originCep;
     const form = el('div', {});
@@ -100,6 +101,7 @@ export function shippingView(ctx) {
         el('section', { class: 'card' },
           el('div', { class: 'bar' }, el('h3', { text: 'Formas de entrega' }), button('+ Nova forma', () => form.replaceChildren(methodForm(null)))),
           form, ...rows),
+        freeShippingCard({ free, methods, save: async (body) => Boolean(await call(ctx, 'PUT', '/api/admin/shipping/free', body)) }),
         el('div', { class: 'side' },
           el('section', { class: 'card' }, el('h3', { text: 'De onde sai o pacote' }), ...origin.nodes, button('Salvar CEP', async () => {
             if (await call(ctx, 'PUT', '/api/admin/shipping/settings', { originCep: origin.input.value.trim() })) load();

@@ -1,6 +1,6 @@
 import { formatCentsToBRL } from '../utils/Formatters.js';
 
-import { requestQuote } from './ShippingQuote.js';
+import { freeShippingNote, requestQuote } from './ShippingQuote.js';
 
 // Pagamento na sacola (Fases 13/14). Só aparece se o servidor disser que o Mercado Pago está ligado.
 // O cliente escolhe endereço e frete; preço, estoque e frete são conferidos no servidor.
@@ -232,21 +232,25 @@ export class Checkout {
           status.textContent = 'Calculando o frete…';
           box.replaceChildren(stepper, status);
           try {
-            this.options = (await requestQuote(this.apiUrl, address.cep, items)).options ?? [];
+            const data = await requestQuote(this.apiUrl, address.cep, items);
+            this.options = data.options ?? [];
+            this.freeNote = freeShippingNote(data.freeShipping);
             this.quoteKey = key;
           } catch {
             this.options = [];
+            this.freeNote = null;
             this.quoteKey = ''; // falhou: calcula de novo na próxima vez
           }
           status.textContent = '';
         }
         const payable = this.options.filter(isPayableOption);
         if (!payable.some((o) => o.id === this.methodId)) this.methodId = payable[0]?.id ?? '';
+        if (this.freeNote) panel.append(el('p', 'checkout-free', this.freeNote));
         for (const o of this.options) {
           const ok = isPayableOption(o);
           const days = o.days == null ? '' : `Chega em até ${o.days} ${o.days === 1 ? 'dia útil' : 'dias úteis'}`;
           const c = choice('method', o.id, ok && o.id === this.methodId, o.name,
-            ok ? (days || (o.kind === 'pickup' ? 'Retire na loja em Franca/SP' : 'Entrega com valor fixo')) : `${days ? `${days} · ` : ''}indisponível para pagamento no site`,
+            ok ? (days || (o.kind === 'pickup' ? 'Retire na loja em Franca/SP' : o.free ? 'Frete grátis' : 'Entrega com valor fixo')) : `${days ? `${days} · ` : ''}indisponível para pagamento no site`,
             price(o.priceCents), !ok);
           c.input.addEventListener('change', () => { this.methodId = o.id; draw(); });
           panel.append(c.label);

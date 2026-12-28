@@ -113,6 +113,7 @@ body.is-catalog-mode .fallback-catalog { background: var(--lt-bg); color: var(--
 .checkout-panel { display: flex; flex-direction: column; gap: 10px; }
 .checkout-heading { margin: 4px 0 0; font-family: var(--font-serif); font-weight: 400; font-size: 1.35rem; color: var(--lt-ink); }
 .checkout-help { margin: 0; color: var(--lt-ink-2); line-height: 1.55; }
+.checkout-free { margin: 0 0 .5rem; padding: .6rem .8rem; border-radius: 10px; background: #e8f1ea; color: #1f5c35; font-weight: 600; }
 .checkout-choice {
   display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 10px;
   border: 1px solid var(--lt-line); background: var(--lt-card); cursor: pointer;

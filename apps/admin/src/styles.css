@@ -303,3 +303,12 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
 .photo-filter { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 1rem 0 .5rem; }
 .shell .photo-filter .chip { margin: 0; min-height: 36px; padding: .3rem .9rem; border-radius: 999px; background: #fff; color: var(--ink); border: 1px solid var(--line); font-size: .9rem; }
 .shell .photo-filter .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+/* Frete grátis (Envio) */
+.shell .free-card { grid-column: 1 / -1; }
+.free-summary { margin: .75rem 0; padding: .7rem .9rem; border-radius: 10px; background: #f4efe6; font-weight: 600; }
+.free-body h4 { margin: 1.25rem 0 .25rem; }
+.free-region { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+.uf-list { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.shell .free-region .chip { margin: 0; min-width: 8.5rem; min-height: 36px; padding: .3rem .9rem; border-radius: 999px; background: #fff; color: var(--ink); border: 1px solid var(--line); font-size: .9rem; }
+.shell .free-region .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }

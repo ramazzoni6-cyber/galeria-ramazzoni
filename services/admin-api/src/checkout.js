@@ -1,7 +1,7 @@
 import { HttpError } from './http.js';
 import { UpstreamError } from './gotrue.js';
 import { GatewayError } from './mercadopago.js';
-import { quote } from './shipping.js';
+import { applyFreeShipping, quote } from './shipping.js';
 import { parseBody, patterns, t } from './validate.js';
 
 const { SKU_RE } = patterns;
@@ -56,18 +56,23 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
     const input = await gotrue.rpc(undefined, 'shipping_quote_input', { p_items: list });
     const method = input?.methods?.find((m) => m.id === methodId);
     const args = { p_items: list, p_method_id: methodId, p_address_id: addressId };
-    if (method?.kind !== 'correios') {
-      if (method) same(method.kind === 'pickup' ? 0 : method.priceCents);
-      return gotrue.rpc(token, 'store_checkout_create', args);
-    }
     const account = await gotrue.rpc(token, 'account_get', {});
     const cep = account?.addresses?.find((a) => a.id === addressId)?.cep;
+    if (method?.kind !== 'correios') {
+      // Fixo/retirada: preço do banco, com a regra de frete grátis (o banco confere de novo).
+      if (method) {
+        const base = { id: method.id, priceCents: method.kind === 'pickup' ? 0 : method.priceCents };
+        same(cep ? applyFreeShipping(input, cep, [base]).options[0].priceCents : base.priceCents);
+      }
+      return gotrue.rpc(token, 'store_checkout_create', args);
+    }
     if (!cep) throw new HttpError(422, 'address_required');
-    const { options } = await quote({ ...input, methods: [method] }, cep, correios, log);
-    if (!options.length) throw new HttpError(502, 'shipping_unavailable');
-    same(options[0].priceCents);
+    // O banco recebe o valor real dos Correios e zera sozinho quando a regra de frete grátis vale.
+    const { options: real } = await quote({ ...input, free: null, methods: [method] }, cep, correios, log);
+    if (!real.length) throw new HttpError(502, 'shipping_unavailable');
+    same(applyFreeShipping(input, cep, real).options[0].priceCents); // o que o cliente viu, já com frete grátis
     return gotrue.rpc(token, 'store_checkout_create_quoted', {
-      ...args, p_key: config.mercadoPago.dbKey, p_shipping_cents: options[0].priceCents, p_cep: cep,
+      ...args, p_key: config.mercadoPago.dbKey, p_shipping_cents: real[0].priceCents, p_cep: cep,
     });
   }
 

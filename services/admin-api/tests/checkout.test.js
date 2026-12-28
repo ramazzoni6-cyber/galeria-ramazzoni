@@ -186,3 +186,16 @@ test('aviso: assinatura errada, tipo diferente, não aprovado e valor divergente
   const down = await setup({ rpcs: { gateway_confirm_payment: { status: 503, data: null } } });
   assert.equal((await hook(down.app, '55')).status, 502, 'falha do banco: o Mercado Pago tenta de novo');
 });
+
+test('frete grátis: confere o valor que o cliente viu e manda o valor real ao banco', async () => {
+  const free = { enabled: true, minCents: 10000, ufs: ['SP'], methodIds: ['22222222-2222-4222-8222-222222222222', PAC] };
+  const rpcs = { shipping_quote_input: { status: 200, data: { ...QUOTE_INPUT, subtotalCents: 20000, free } } };
+  let s = await setup({ rpcs });
+  let r = await s.app.call('POST', '/api/checkout/start', { origin: STORE, headers: AUTH, body: { ...BODY, shippingCents: 0 } });
+  assert.equal(r.status, 201, 'fixo grátis em SP');
+  r = await s.app.call('POST', '/api/checkout/start', { origin: STORE, headers: AUTH, body: { ...BODY, shippingCents: 1500 } });
+  assert.equal(r.json.error, 'shipping_changed', 'cliente viu preço sem desconto');
+  r = await s.app.call('POST', '/api/checkout/start', { origin: STORE, headers: AUTH, body: { ...BODY, methodId: PAC, shippingCents: 0 } });
+  assert.equal(r.status, 201, 'PAC grátis');
+  assert.equal(s.rpc('store_checkout_create_quoted').at(-1).body.p_shipping_cents, 1839, 'o banco recebe o valor real e zera sozinho');
+});
