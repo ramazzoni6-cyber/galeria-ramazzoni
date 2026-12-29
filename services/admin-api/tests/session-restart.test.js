@@ -33,8 +33,12 @@ test('sessão sobrevive ao reinício, com cookie cifrado e o mesmo CSRF', async 
 test('cookie alterado, chave diferente, sem chave, prazo vencido ou depois de sair: não entra', async () => {
   const { clock, start, app, cookie, csrf } = await setup();
   const status = async (server, c) => (await server.call('GET', '/api/admin/me', { cookie: c })).status;
-  const last = cookie.at(-1) === 'A' ? 'B' : 'A';
-  assert.equal(await status(await start(), `${cookie.slice(0, -6)}${last}${cookie.slice(-5)}`), 401);
+  // Troca a 6ª letra do fim por OUTRA (escolher pela letra trocada, não pela última: senão 1 vez em 64
+  // a troca não muda nada e o teste falha à toa).
+  const swap = cookie.at(-6) === 'A' ? 'B' : 'A';
+  const tampered = `${cookie.slice(0, -6)}${swap}${cookie.slice(-5)}`;
+  assert.notEqual(tampered, cookie);
+  assert.equal(await status(await start(), tampered), 401);
   assert.equal(await status(await start({ ADMIN_SESSION_SECRET: `${SECRET}-outra` }), cookie), 401);
   assert.equal(await status(await start({}), cookie), 401);
   await app.call('POST', '/api/auth/logout', { cookie, csrf });
