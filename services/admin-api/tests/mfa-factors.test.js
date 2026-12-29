@@ -109,3 +109,25 @@ test('remover: autenticador de outra conta ou inexistente dá 404; muitas tentat
   for (let i = 0; i < 12; i += 1) last = await app.call('POST', `/api/auth/mfa/factors/${list[0].id}/remove`, { body: { code: '000000' }, cookie, csrf });
   assert.equal(last.status, 429);
 });
+
+test('com dois autenticadores, entrar aceita o código de qualquer um (ex.: celular novo)', async () => {
+  const clock = createClock();
+  const up = await startMockUpstream(clock);
+  const app = await startApp({ upstream: up, clock, logLines: [] });
+  open.push(up, app);
+  const user = up.addUser('dois@teste.invalid', { withFactor: true });
+  user.factors.push({ id: 'f-novo', factor_type: 'totp', status: 'verified', code: '654321' });
+  const login = async () => {
+    const l = await app.call('POST', '/api/auth/login', { body: { email: 'dois@teste.invalid', password: PASS } });
+    return { cookie: app.cookieOf(l), csrf: l.json.csrfToken };
+  };
+  let s = await login();
+  assert.equal((await app.call('POST', '/api/auth/mfa/verify', { body: { code: '111111' }, cookie: s.cookie, csrf: s.csrf })).status, 401);
+  s = await login();
+  const v = await app.call('POST', '/api/auth/mfa/verify', { body: { code: '654321' }, cookie: s.cookie, csrf: s.csrf });
+  assert.equal(v.status, 200, 'código do segundo autenticador entra');
+  const list = await app.call('GET', '/api/auth/mfa/factors', { cookie: app.cookieOf(v) });
+  assert.equal(list.json.factors.find((f) => f.current).id, 'f-novo');
+  s = await login();
+  assert.equal((await app.call('POST', '/api/auth/mfa/verify', { body: { code: GOOD_CODE }, cookie: s.cookie, csrf: s.csrf })).status, 200, 'o antigo também, até ser removido');
+});

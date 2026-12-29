@@ -129,6 +129,23 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
     return profile;
   }
 
+  // Confere o código em cada autenticador confirmado da conta (até 3: celular antigo e novo valem até
+  // um deles ser removido). Devolve os tokens e qual autenticador aceitou; código errado em todos = 401.
+  async function verifyAnyFactor(accessToken, factors, code) {
+    const list = factors.filter((f) => f && f.factor_type === 'totp' && f.status === 'verified' && typeof f.id === 'string').slice(0, 3);
+    let lastError = null;
+    for (const f of list) {
+      try {
+        const challengeId = await gotrue.challenge(accessToken, f.id);
+        return { tokens: await gotrue.verify(accessToken, f.id, challengeId, code), factorId: f.id };
+      } catch (e) {
+        if (e instanceof UpstreamError && [400, 401, 422].includes(e.status)) { lastError = e; continue; }
+        throw e;
+      }
+    }
+    throw lastError ?? new UpstreamError(422, 'no_factor');
+  }
+
   // ------------------------------------------------------------------ rotas
   const routes = new Map();
   const patternRoutes = [];
@@ -287,8 +304,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
         if (!code) throw new HttpError(400, 'mfa_code_required');
         if (!rl.hit(`mfa:uid:${user.userId}`, mfaPerUser, windowMs).ok) throw new HttpError(429, 'rate_limited');
         try {
-          const challengeId = await gotrue.challenge(token, factor.id);
-          access = (await gotrue.verify(token, factor.id, challengeId, code)).accessToken;
+          access = (await verifyAnyFactor(token, user.factors, code)).tokens.accessToken;
         } catch (e) {
           if (e instanceof UpstreamError && [400, 401, 422].includes(e.status)) throw new HttpError(401, 'invalid_code');
           throw upstreamToHttp(e);
@@ -344,9 +360,16 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
       }
 
       let tokens;
+      let usedFactorId = factorId;
       try {
-        const challengeId = await gotrue.challenge(session.accessToken, factorId);
-        tokens = await gotrue.verify(session.accessToken, factorId, challengeId, code);
+        if (session.enrollFactorId && !session.verifiedFactorId) {
+          const challengeId = await gotrue.challenge(session.accessToken, factorId);
+          tokens = await gotrue.verify(session.accessToken, factorId, challengeId, code);
+        } else {
+          // Entrada normal: vale o código de qualquer autenticador da conta (ex.: celular novo).
+          const { factors } = await gotrue.getUser(session.accessToken);
+          ({ tokens, factorId: usedFactorId } = await verifyAnyFactor(session.accessToken, factors, code));
+        }
       } catch (e) {
         if (e instanceof UpstreamError && [400, 401, 422].includes(e.status)) {
           log('mfa_failed', { uid: shortHash(session.userId) });
@@ -363,7 +386,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
       session.refreshToken = tokens.refreshToken;
       session.expiresAt = tokens.expiresAt;
       session.aal = 'aal2';
-      session.verifiedFactorId = factorId;
+      session.verifiedFactorId = usedFactorId;
       session.enrollFactorId = null;
       session.csrf = randomToken(32);
       const newId = store.rotate(id); // novo identificador após o MFA (anti-fixação)

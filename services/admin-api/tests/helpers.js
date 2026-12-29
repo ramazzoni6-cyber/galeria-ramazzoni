@@ -101,7 +101,7 @@ export async function startMockUpstream(clock) {
       const f = user.factors.find((x) => x.id === m[1]);
       if (!f) return json(404, { error_code: 'mfa_factor_not_found' });
       if (m[2] === 'challenge') return json(200, { id: `ch-${++seq}` });
-      if (body.code !== GOOD_CODE) return json(400, { error_code: 'mfa_verification_failed' });
+      if (body.code !== (f.code ?? GOOD_CODE)) return json(400, { error_code: 'mfa_verification_failed' });
       f.status = 'verified';
       return json(200, issue(user, 'aal2'));
     }
