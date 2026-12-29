@@ -12,6 +12,12 @@ export default {
       res.headers.set('x-frame-options', 'DENY');
       res.headers.set('referrer-policy', 'no-referrer');
       res.headers.set('x-robots-tag', 'noindex, nofollow');
+      res.headers.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+      res.headers.set('x-content-type-options', 'nosniff');
+      res.headers.set('permissions-policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+      res.headers.set('cross-origin-opener-policy', 'same-origin');
+      // Arquivos do build têm nome único (muda quando o conteúdo muda): podem ficar guardados por 1 ano.
+      if (url.pathname.startsWith('/assets/') && asset.ok) res.headers.set('cache-control', 'public, max-age=31536000, immutable');
       return res;
     }
 

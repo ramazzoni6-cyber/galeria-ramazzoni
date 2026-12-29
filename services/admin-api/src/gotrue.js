@@ -73,7 +73,7 @@ export function createGoTrue({ supabaseUrl, publishableKey, timeoutMs, storageTi
   }
 
   // Storage com o token do USUÁRIO (políticas de bucket + aal2 valem no banco). Binário, sem upsert.
-  async function storage(path, { method = 'GET', token, body, contentType } = {}) {
+  async function storage(path, { method = 'GET', token, body, contentType, cacheControl } = {}) {
     let res;
     try {
       res = await fetchImpl(`${supabaseUrl}/storage/v1/${path}`, {
@@ -82,6 +82,7 @@ export function createGoTrue({ supabaseUrl, publishableKey, timeoutMs, storageTi
           apikey: publishableKey,
           Authorization: `Bearer ${token ?? publishableKey}`,
           ...(contentType ? { 'Content-Type': contentType, 'x-upsert': 'false' } : {}),
+          ...(cacheControl ? { 'cache-control': cacheControl } : {}),
         },
         body,
         signal: AbortSignal.timeout(storageTimeoutMs),
@@ -100,7 +101,10 @@ export function createGoTrue({ supabaseUrl, publishableKey, timeoutMs, storageTi
 
   return {
     async storageUpload(accessToken, bucket, path, bytes, contentType) {
-      await storage(`object/${bucket}/${objectPath(path)}`, { method: 'POST', token: accessToken, body: bytes, contentType });
+      // Arquivos públicos nunca são sobrescritos (x-upsert false + pasta nova a cada versão): o navegador
+      // e a CDN podem guardá-los por 1 ano, sem baixar de novo a cada visita.
+      const cacheControl = bucket === 'media-public' ? 'max-age=31536000' : undefined;
+      await storage(`object/${bucket}/${objectPath(path)}`, { method: 'POST', token: accessToken, body: bytes, contentType, cacheControl });
     },
     // token null = leitura pública (bucket público).
     async storageDownload(accessToken, bucket, path) {

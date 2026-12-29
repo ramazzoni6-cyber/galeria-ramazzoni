@@ -86,7 +86,10 @@ export class FallbackCatalog {
     wrapper.append(hero);
 
     const grid = el('div', 'catalog-grid');
+    let position = 0; // as primeiras fotos (visíveis ao abrir) carregam na hora; o resto, ao rolar
     for (const product of PRODUCTS.filter((p) => this.filter === 'Todos' || typeOf(p) === this.filter)) {
+      const above = position < 2;
+      position += 1;
       const selection = this.productSelection.get(product);
       const media = getExhibitionMediaForColor(product, selection.colorId);
       const soldOut = Array.isArray(product.variants) && product.variants.length > 0
@@ -108,7 +111,8 @@ export class FallbackCatalog {
           picture.appendChild(source);
         }
         const img = document.createElement('img');
-        Object.assign(img, { src: media.fallbackSrc, alt: '', width: media.width || 765, height: media.height || 1024, loading: 'lazy', decoding: 'async' });
+        Object.assign(img, { src: media.fallbackSrc, alt: '', width: media.width || 765, height: media.height || 1024, loading: above ? 'eager' : 'lazy', decoding: 'async' });
+        if (position === 1) img.setAttribute('fetchpriority', 'high');
         picture.appendChild(img);
         mediaBox.appendChild(picture);
       }

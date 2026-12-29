@@ -100,3 +100,14 @@ test('login: mesma resposta para e-mail inexistente e senha errada (sem enumera�
   assert.match(sc, /Path=\//);
   assert.doesNotMatch(ok.text, /access_token|refresh_token|eyJ/, 'tokens nunca vão ao navegador');
 });
+
+test('fotos públicas sobem com cache de 1 ano; privadas sem cache', async () => {
+  const { createGoTrue } = await import('../src/gotrue.js');
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, headers: init.headers }); return new Response('{}', { status: 200 }); };
+  const gt = createGoTrue({ supabaseUrl: 'https://x.supabase.co', publishableKey: 'sb_publishable_x', fetchImpl });
+  await gt.storageUpload('tk', 'media-public', 'products/a/b/w240.webp', Buffer.from('x'), 'image/webp');
+  await gt.storageUpload('tk', 'media-private', 'products/a/b/original.jpg', Buffer.from('x'), 'image/jpeg');
+  assert.equal(calls[0].headers['cache-control'], 'max-age=31536000');
+  assert.equal(calls[1].headers['cache-control'], undefined);
+});

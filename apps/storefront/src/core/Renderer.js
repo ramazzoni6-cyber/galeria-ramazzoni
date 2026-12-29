@@ -4,17 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
-export function isWebGLAvailable() {
-  try {
-    const testCanvas = document.createElement('canvas');
-    return Boolean(
-      window.WebGLRenderingContext &&
-        (testCanvas.getContext('webgl2') || testCanvas.getContext('webgl'))
-    );
-  } catch {
-    return false;
-  }
-}
+export { isWebGLAvailable } from './WebGLSupport.js';
 
 export class GalleryRenderer {
   constructor({ canvas, scene, camera, onContextLost, onContextRestored }) {

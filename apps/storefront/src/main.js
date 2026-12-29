@@ -24,21 +24,11 @@ import { AccountPanel } from './ui/AccountPanel.js';
 import { AccountService, accountConfig, parseAuthHash, parseOAuthReturn } from './data/AccountService.js';
 import { FallbackCatalog } from './ui/FallbackCatalog.js';
 import { StationRail } from './navigation/StationRail.js';
-import { ScrollController } from './navigation/ScrollController.js';
 import { Breakpoints } from './responsive/Breakpoints.js';
-import { MobileCameraProfile } from './responsive/MobileCamera.js';
-import { DesktopCameraProfile } from './responsive/DesktopCamera.js';
-import { TouchController } from './responsive/TouchController.js';
-import { GalleryScene } from './core/Scene.js';
-import { GalleryCamera } from './core/Camera.js';
-import { GalleryRenderer, isWebGLAvailable } from './core/Renderer.js';
-import { GalleryArchitecture } from './gallery/Architecture.js';
-import { GalleryLighting } from './gallery/Lighting.js';
-import { GalleryExhibitions } from './gallery/Exhibitions.js';
-import { FPSMonitor } from './performance/FPSMonitor.js';
-import { QualityManager } from './performance/QualityManager.js';
-import { AdaptiveResolution } from './performance/AdaptiveResolution.js';
-import { AssetLoader } from './performance/AssetLoader.js';
+import { isWebGLAvailable } from './core/WebGLSupport.js';
+
+// Pacote 3D baixado só quando o cliente abre a Galeria 3D (ver ensure3D).
+const load3DEngine = () => import('./core/Engine3D.js');
 
 class RamazzoniGalleryApp {
   constructor() {
@@ -53,7 +43,9 @@ class RamazzoniGalleryApp {
     this.isHoverZoomed = false;
     this.isOpeningProductTransition = false;
     this.isBottomSheetExpanded = false;
-    this.webglOperational = false;
+    this.webglOperational = false; // motor 3D montado e funcionando
+    this.webglSupported = false; // aparelho tem WebGL (o motor pode ser baixado)
+    this.engineLoading = null;
     this.savedGallerySnapshot = null;
     this.openTransitionTimer = null;
 
@@ -471,50 +463,73 @@ class RamazzoniGalleryApp {
       this.publishDiagnostics();
       return;
     }
-
-    try {
-      this.setup3DEngine();
-      this.webglOperational = true;
-    } catch {
-      this.webglOperational = false;
-      this.activateCatalogFallback(
-        'Não foi possível inicializar o contexto gráfico 3D. Você está visualizando o catálogo editorial completo.'
-      );
-      this.publishDiagnostics();
-      return;
-    }
+    this.webglSupported = true;
 
     if (!want3d) {
+      // Abre no catálogo sem baixar o 3D; o pacote vem quando o cliente clicar em "Galeria 3D".
       this.switchMode('catalog', { quiet: true });
     } else {
-      this.applyStationUI(0);
-      if (prefState.systemReducedMotion) {
-        this.setStatusBanner(
-          'Movimento reduzido detectado: transições suavizadas. O Catálogo Convencional também está disponível no topo.'
-        );
-      }
+      this.ensure3D().then((ok) => {
+        if (!ok) return;
+        this.applyStationUI(0);
+        if (prefState.systemReducedMotion) {
+          this.setStatusBanner(
+            'Movimento reduzido detectado: transições suavizadas. O Catálogo Convencional também está disponível no topo.'
+          );
+        }
+      });
     }
 
     this.publishDiagnostics();
   }
 
-  setup3DEngine() {
+  // Baixa e monta o motor 3D uma única vez. Falha (rede ou GPU) leva ao catálogo, nunca derruba a loja.
+  ensure3D() {
+    if (this.webglOperational) return Promise.resolve(true);
+    if (!this.webglSupported) return Promise.resolve(false);
+    if (!this.engineLoading) {
+      this.engineLoading = load3DEngine()
+        .then((engine) => {
+          try {
+            this.setup3DEngine(engine);
+          } catch (error) {
+            this.webglSupported = false; // a placa de vídeo recusou: não adianta tentar de novo
+            throw error;
+          }
+          this.webglOperational = true;
+          this.publishDiagnostics();
+          return true;
+        })
+        .catch(() => {
+          this.engineLoading = null;
+          this.webglOperational = false;
+          this.activateCatalogFallback(
+            'Não foi possível carregar a Galeria 3D agora. Você está visualizando o catálogo editorial completo.'
+          );
+          this.publishDiagnostics();
+          return false;
+        });
+    }
+    return this.engineLoading;
+  }
+
+  setup3DEngine(E) {
     const vp = this.breakpoints.getState();
     const prefState = this.preferences.getState();
     const initialQuality = prefState.systemReducedMotion ? 'economy' : 'balanced';
 
-    this.fpsMonitor = new FPSMonitor();
-    this.qualityManager = new QualityManager({
+    this.fpsMonitor = new E.FPSMonitor();
+    this.qualityManager = new E.QualityManager({
       initialProfile: initialQuality,
       onProfileChange: (profile) => this.applyQualityProfile(profile),
     });
 
     const activeProfile = this.qualityManager.getProfile();
 
-    this.galleryScene = new GalleryScene();
-    this.galleryCamera = new GalleryCamera({ width: vp.width, height: vp.height });
+    this.galleryScene = new E.GalleryScene();
+    this.galleryCamera = new E.GalleryCamera({ width: vp.width, height: vp.height });
 
-    this.galleryRenderer = new GalleryRenderer({
+    this.galleryRenderer = new E.GalleryRenderer({
       canvas: this.canvasEl,
       scene: this.galleryScene.scene,
       camera: this.galleryCamera.camera,
@@ -531,9 +546,9 @@ class RamazzoniGalleryApp {
       },
     });
 
-    this.adaptiveResolution = new AdaptiveResolution(this.galleryRenderer);
+    this.adaptiveResolution = new E.AdaptiveResolution(this.galleryRenderer);
 
-    this.assetLoader = new AssetLoader({
+    this.assetLoader = new E.AssetLoader({
       onAssetError: () => {
         this.setStatusBanner(
           'Alguma imagem de exposição não pôde ser carregada; consulte o Catálogo para visualização alternativa.'
@@ -550,16 +565,16 @@ class RamazzoniGalleryApp {
       },
     });
 
-    this.architecture = new GalleryArchitecture({ textureSize: activeProfile.textureSize });
-    this.lighting = new GalleryLighting();
-    this.exhibitions = new GalleryExhibitions({ assetLoader: this.assetLoader });
+    this.architecture = new E.GalleryArchitecture({ textureSize: activeProfile.textureSize });
+    this.lighting = new E.GalleryLighting();
+    this.exhibitions = new E.GalleryExhibitions({ assetLoader: this.assetLoader });
 
     this.galleryScene.add(this.architecture.group);
     this.galleryScene.add(this.lighting.group);
     this.galleryScene.add(this.exhibitions.group);
 
-    this.mobileCameraProfile = new MobileCameraProfile(this.exhibitions);
-    this.desktopCameraProfile = new DesktopCameraProfile(this.exhibitions);
+    this.mobileCameraProfile = new E.MobileCameraProfile(this.exhibitions);
+    this.desktopCameraProfile = new E.DesktopCameraProfile(this.exhibitions);
 
     this.applyQualityProfile(activeProfile);
     this.updateCameraTarget(true);
@@ -575,7 +590,7 @@ class RamazzoniGalleryApp {
         }
       });
 
-    this.scrollController = new ScrollController({
+    this.scrollController = new E.ScrollController({
       trackElement: this.scrollTrackEl,
       isLocked: () => this.isCameraInteractionLocked(),
       onProgressChange: (progress) => {
@@ -594,7 +609,7 @@ class RamazzoniGalleryApp {
       },
     });
 
-    this.touchController = new TouchController({
+    this.touchController = new E.TouchController({
       canvas: this.canvasEl,
       camera: this.galleryCamera.camera,
       interactiveMeshes: this.exhibitions.interactiveMeshes,
@@ -755,13 +770,17 @@ class RamazzoniGalleryApp {
     if (mode === 'catalog') {
       document.body.classList.add('is-catalog-mode');
       this.preferences.setViewMode('catalog');
-      this.header?.updateCatalogMode(true, this.webglOperational);
+      this.header?.updateCatalogMode(true, this.webglSupported);
       this.stopRenderLoop();
       this.fallbackCatalog?.show({
-        webglAvailable: this.webglOperational,
+        webglAvailable: this.webglSupported,
       });
       window.scrollTo({ top: 0, behavior: 'auto' });
       if (!quiet) this.announce('Catálogo editorial acessível ativado.');
+    } else if (!this.webglOperational && this.webglSupported) {
+      if (!this.engineLoading) this.announce('Carregando a Galeria 3D…');
+      this.ensure3D().then((ok) => { if (ok) this.switchMode('3d', { quiet }); });
+      return;
     } else if (this.webglOperational) {
       document.body.classList.remove('is-catalog-mode');
       this.preferences.setViewMode('3d');
