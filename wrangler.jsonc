@@ -1,8 +1,20 @@
-// Loja no Cloudflare Workers (somente arquivos estáticos). O build roda "npm run build" e depois
-// "npx wrangler deploy" na raiz; sem este arquivo o wrangler não sabe qual aplicação do monorepo publicar.
+// Loja no Cloudflare Workers. O build roda "npm run build" e depois "npx wrangler deploy" na raiz;
+// sem este arquivo o wrangler não sabe qual aplicação do monorepo publicar.
 // O painel do admin é outro projeto (Cloudflare Pages) e não usa este arquivo.
 {
   "name": "fancy-sound-d983",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "apps/storefront/dist" }
+  // Pequeno servidor só para: foto/título do produto no link compartilhado, /sitemap.xml e o
+  // redirecionamento do endereço antigo. Os demais arquivos saem direto do build.
+  "main": "apps/storefront/worker/index.js",
+  "assets": {
+    "directory": "apps/storefront/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/index.html", "/sitemap.xml"]
+  },
+  // Valores PÚBLICOS (os mesmos que já vão dentro do site). Nunca colocar chave secreta aqui.
+  "vars": {
+    "SUPABASE_URL": "https://kuerqgosmfyriktxywfd.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_MHiDdroN8XLwISBo9NaegQ_SLx_kUgV"
+  }
 }

@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /*pedido=
+
+Sitemap: https://ramazzoni.com.br/sitemap.xml
