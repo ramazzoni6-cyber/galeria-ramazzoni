@@ -29,7 +29,13 @@ jobs:
       - name: Instalar dependências
         run: npm ci
       - name: Testes do servidor (BFF)
-        run: npm run test:api
+        working-directory: services/admin-api
+        # Em caso de falha, o nome do teste vira um aviso no resumo da rodada (aparece mesmo sem login).
+        run: |
+          node --test --test-reporter=tap tests/*.test.js > ../../api.tap 2>&1 && exit 0
+          grep -E "^ *not ok|^ *(error|expected|actual|code|failureType):" ../../api.tap | head -30 | while IFS= read -r l; do echo "::error title=Teste do servidor::$l"; done
+          tail -60 ../../api.tap
+          exit 1
       - name: Testes da loja
         run: npm test
       - name: Montar a loja
