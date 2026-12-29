@@ -1,0 +1,26 @@
+# Dependabot: confere toda semana se alguma peça do site ficou desatualizada ou com falha de segurança
+# e abre uma proposta de mudança (Pull Request). Nada vai para o ar sem aprovação e sem os testes passarem.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: America/Sao_Paulo
+    open-pull-requests-limit: 5
+    labels: [dependencias]
+    groups:
+      pequenas:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "deps"
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    labels: [dependencias]
+    commit-message:
+      prefix: "ci"

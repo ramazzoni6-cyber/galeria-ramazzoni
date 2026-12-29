@@ -1,0 +1,33 @@
+# CodeQL: procura falhas de segurança no código (JavaScript) a cada mudança e toda semana.
+# Os alertas aparecem em Security > Code scanning no GitHub.
+name: Segurança do código
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 9 * * 2" # terça, 6h em Brasília
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  analisar:
+    name: CodeQL (JavaScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+          config: |
+            paths-ignore:
+              - node_modules
+              - "**/dist"
+              - Galeria-Ramazzoni-atualizadoO
+              - references
+      - uses: github/codeql-action/analyze@v3

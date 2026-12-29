@@ -1,0 +1,57 @@
+# Testes automáticos: rodam a cada envio para a main e em toda proposta de mudança (Pull Request).
+# Se algo quebrar, o GitHub marca em vermelho e avisa por e-mail. Nenhum segredo é usado aqui.
+name: Testes
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codigo:
+    name: Servidor, loja e painel
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Testes do servidor (BFF)
+        run: npm run test:api
+      - name: Testes da loja
+        run: npm test
+      - name: Montar a loja
+        run: npm run build:storefront
+      - name: Montar o painel
+        run: npm run build:admin
+      - name: Dependências com falha de segurança conhecida (alta ou crítica)
+        run: npm audit --omit=dev --audit-level=high
+
+  banco:
+    name: Banco de dados (regras e permissões)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Instalar dependências
+        run: npm ci
+      - name: Subir um banco de teste vazio (só nesta máquina do GitHub)
+        run: npx supabase db start
+      - name: Testes do banco (pgTAP)
+        run: npx supabase test db
