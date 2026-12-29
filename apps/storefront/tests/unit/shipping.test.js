@@ -20,7 +20,7 @@ test('formas de pagamento: mostra só o que veio do servidor', () => {
   assert.equal(paymentText(undefined), '');
   assert.equal(paymentText([]), '');
   assert.equal(paymentText([{ name: 'Pix', maxInstallments: 1 }, { name: 'Cartão', maxInstallments: 3 }]),
-    'Formas de pagamento no atendimento: Pix, Cartão (até 3x).');
+    'Formas de pagamento: Pix, Cartão (até 3x).');
 });
 
 test('aviso de frete grátis', async () => {

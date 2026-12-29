@@ -34,7 +34,9 @@ export function createMercadoPago({ accessToken, webhookSecret, apiUrl = 'https:
   return {
     // order: { id, number }, lines: [{title, quantity, unitPriceCents}], shippingCents, urls: { back, notification }
     // Com cupom, o Mercado Pago não aceita item negativo: vai um item só com o total já descontado.
-    async createPreference({ order, lines, shippingCents, discountCents = 0, urls }) {
+    // payment: 'pix' mostra só o Pix na página do Mercado Pago (o desconto do Pix exige pagar por Pix);
+    // 'card' esconde o Pix e o boleto.
+    async createPreference({ order, lines, shippingCents, discountCents = 0, payment = 'card', urls }) {
       let items = lines.map((l, i) => ({
         id: `${order.number}-${i + 1}`, title: l.title, quantity: l.quantity, currency_id: 'BRL', unit_price: l.unitPriceCents / 100,
       }));
@@ -54,6 +56,10 @@ export function createMercadoPago({ accessToken, webhookSecret, apiUrl = 'https:
           back_urls: { success: back('ok'), pending: back('pendente'), failure: back('falhou') },
           auto_return: 'approved',
           statement_descriptor: 'RAMAZZONI',
+          payment_methods: {
+            excluded_payment_types: (payment === 'pix' ? ['credit_card', 'debit_card', 'ticket', 'prepaid_card', 'atm'] : ['bank_transfer', 'ticket']).map((id) => ({ id })),
+          },
+          metadata: { payment: payment === 'pix' ? 'pix' : 'card' },
           expires: true,
           expiration_date_to: new Date(now() + EXPIRES_HOURS * 3_600_000).toISOString(),
         },
@@ -69,6 +75,8 @@ export function createMercadoPago({ accessToken, webhookSecret, apiUrl = 'https:
       return {
         id: String(d?.id ?? id), status: String(d?.status ?? ''), orderId: String(d?.external_reference ?? ''),
         amountCents: Math.round(Number(d?.transaction_amount) * 100),
+        type: typeof d?.payment_type_id === 'string' ? d.payment_type_id : null,
+        choice: d?.metadata?.payment === 'pix' ? 'pix' : d?.metadata?.payment === 'card' ? 'card' : null,
       };
     },
 

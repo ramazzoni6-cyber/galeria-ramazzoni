@@ -3,6 +3,40 @@ import { formatCentsToBRL } from '../../utils/Formatters.js';
 import { startCountdown } from '../../data/FlashSales.js';
 import { validateExternalUrl } from '../../utils/Validation.js';
 import { buildVariantSelectorDOM } from './VariantSelector.js';
+import { shippingApiUrl } from '../ShippingQuote.js';
+import { cachedPayment, loadPayment, methodsText, percentText, pixPriceCents } from '../PaymentInfo.js';
+
+// Preço com as formas de pagamento do painel. Com desconto no Pix, o preço no Pix vem em destaque.
+export function fillPaymentPrice({ priceMain, extra, priceCents, payment }) {
+  extra.replaceChildren();
+  if (!payment?.methods?.length || !Number.isInteger(priceCents)) return false;
+  const pct = payment.pixDiscountPercent;
+  const card = payment.methods.find((m) => m.kind === 'credit_card');
+  if (pct > 0) {
+    const value = priceMain.querySelector('.pe-price-value') ?? priceMain;
+    value.textContent = formatCentsToBRL(pixPriceCents(priceCents, pct));
+    const tag = document.createElement('span');
+    tag.className = 'pe-price-pix';
+    tag.textContent = ' no Pix';
+    value.append(tag);
+    const badge = document.createElement('p');
+    badge.className = 'pe-pix-badge';
+    badge.textContent = `${percentText(pct)} de desconto pagando com Pix`;
+    const others = payment.methods.filter((m) => m.kind !== 'pix');
+    extra.append(badge);
+    if (others.length) {
+      const full = document.createElement('p');
+      full.className = 'pe-price-card';
+      full.textContent = `ou ${formatCentsToBRL(priceCents)} ${card ? `no cartão${card.maxInstallments > 1 ? ` em até ${card.maxInstallments}x` : ''}` : `em ${others.map((m) => m.name).join(' ou ')}`}`;
+      extra.append(full);
+    }
+  }
+  const line = document.createElement('p');
+  line.className = 'pe-payment-note';
+  line.textContent = `Formas de pagamento: ${methodsText(payment.methods)}`;
+  extra.append(line);
+  return true;
+}
 
 export class ProductInformation {
   constructor({ sizeGuide }) {
@@ -105,9 +139,12 @@ export class ProductInformation {
 
     const priceMain = document.createElement('div');
     priceMain.className = 'pe-price-main';
-    priceMain.textContent = Number.isInteger(effectivePriceCents)
+    const priceValue = document.createElement('span');
+    priceValue.className = 'pe-price-value';
+    priceValue.textContent = Number.isInteger(effectivePriceCents)
       ? formatCentsToBRL(effectivePriceCents)
       : 'Preço sob consulta';
+    priceMain.appendChild(priceValue);
     priceBox.appendChild(priceMain);
     const oldPrice = activeVariant?.compareAtPriceCents ?? product.compareAtPriceCents;
     if (product.flashSale && Number.isInteger(oldPrice) && oldPrice > effectivePriceCents) {
@@ -138,6 +175,17 @@ export class ProductInformation {
       paymentNote.textContent = 'Condições de pagamento informadas na confirmação do pedido.';
     }
     priceBox.appendChild(paymentNote);
+    // Formas de pagamento reais (painel). Enquanto não chegam, fica o aviso acima.
+    const paymentBox = document.createElement('div');
+    paymentBox.className = 'pe-payment';
+    priceBox.appendChild(paymentBox);
+    const api = shippingApiUrl(import.meta.env?.VITE_SHIPPING_API_URL);
+    const apply = (payment) => {
+      if (fillPaymentPrice({ priceMain, extra: paymentBox, priceCents: effectivePriceCents, payment })) paymentNote.remove();
+    };
+    const known = cachedPayment(api);
+    if (known) apply(known);
+    else if (known === undefined && api) loadPayment(api).then((p) => { if (p && paymentBox.isConnected) apply(p); });
     column.appendChild(priceBox);
 
     // 5. Seleção de cor e tamanho + Guia de medidas

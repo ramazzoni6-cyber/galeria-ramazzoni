@@ -56,7 +56,7 @@ const returnOf = (r) => {
   return x ? { kind: x.kind, status: x.status, reason: x.reason, message: x.message, requestedAt: x.requested_at } : null;
 };
 const order = (r) => ({
-  id: r.id, number: r.number, status: r.status, channel: r.channel, subtotalCents: r.subtotal_cents, discountCents: r.discount_cents ?? 0, couponCode: r.coupon_code ?? null,
+  id: r.id, number: r.number, status: r.status, channel: r.channel, subtotalCents: r.subtotal_cents, discountCents: r.discount_cents ?? 0, pixDiscountCents: r.pix_discount_cents ?? 0, couponCode: r.coupon_code ?? null,
   shippingCents: r.shipping_cents, totalCents: r.total_cents, trackingCode: r.tracking_code, createdAt: r.created_at,
   customerId: r.customer_id, customerName: r.customers?.name ?? null, paymentMethod: r.payment_method ?? null, paymentStatus: r.payment_status ?? 'none', paidAt: r.paid_at ?? null,
   refundedAt: r.refunded_at ?? null, return: returnOf(r),
@@ -127,7 +127,7 @@ export function registerOrderRoutes({ route, gotrue, ok, log, labelAvailable = f
   });
 
   // ---- pedidos ------------------------------------------------------------------------------------
-  const ORDER_COLS = 'id,number,status,channel,subtotal_cents,shipping_cents,discount_cents,coupon_code,total_cents,tracking_code,created_at,customer_id,payment_method,payment_status,paid_at,refunded_at,customers(name)';
+  const ORDER_COLS = 'id,number,status,channel,subtotal_cents,shipping_cents,discount_cents,pix_discount_cents,coupon_code,total_cents,tracking_code,created_at,customer_id,payment_method,payment_status,paid_at,refunded_at,customers(name)';
   const RETURN_COLS = '(kind,status,reason,message,requested_at)';
 
   def('GET', '/api/admin/orders', {

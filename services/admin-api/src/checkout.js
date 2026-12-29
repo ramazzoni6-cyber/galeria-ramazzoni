@@ -51,13 +51,13 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
 
   // Frete conferido aqui, nunca aceito do navegador: `expected` é só o valor que o cliente viu na tela.
   // Correios: calcula de novo e cria o pedido com a chave do servidor. Fixo/retirada: o preço está no banco.
-  async function createOrder(token, { items: list, methodId, addressId, shippingCents: expected, couponCode }) {
+  async function createOrder(token, { items: list, methodId, addressId, shippingCents: expected, couponCode, payment = 'card' }) {
     const same = (cents) => {
       if (expected !== undefined && expected !== cents) throw new HttpError(409, 'shipping_changed');
     };
     const input = await gotrue.rpc(undefined, 'shipping_quote_input', { p_items: list });
     const method = input?.methods?.find((m) => m.id === methodId);
-    const args = { p_items: list, p_method_id: methodId, p_address_id: addressId, ...(couponCode ? { p_coupon: couponCode.toUpperCase() } : {}) };
+    const args = { p_items: list, p_method_id: methodId, p_address_id: addressId, ...(couponCode ? { p_coupon: couponCode.toUpperCase() } : {}), p_payment: payment };
     const account = await gotrue.rpc(token, 'account_get', {});
     const cep = account?.addresses?.find((a) => a.id === addressId)?.cep;
     if (method?.kind !== 'correios') {
@@ -90,6 +90,7 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
       const b = parseBody(body, {
         items, methodId: t.uuid(), addressId: t.uuid(), shippingCents: t.int({ min: 0, max: 10_000_000 }),
         couponCode: t.str({ max: 30, re: /^$|^[A-Za-z0-9][A-Za-z0-9_-]{2,29}$/ }),
+        payment: t.oneOf(['pix', 'card']),
       }, { required: ['items', 'methodId', 'addressId'] });
 
       // Libera o estoque de quem abandonou o pagamento. Falha aqui não impede a compra.
@@ -98,7 +99,7 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
       const order = await createOrder(token, b);
       try {
         const { url } = await mercadoPago.createPreference({
-          order, lines: order.items, shippingCents: order.shippingCents, discountCents: order.discountCents ?? 0,
+          order, lines: order.items, shippingCents: order.shippingCents, discountCents: order.discountCents ?? 0, payment: order.payment ?? b.payment ?? 'card',
           urls: { back: config.storeOrigins[0], notification: `${config.mercadoPago.publicApiUrl}/api/checkout/webhook` },
         });
         log('checkout_started', { order: order.number });
@@ -153,6 +154,11 @@ export function registerCheckoutRoutes({ route, gotrue, ok, log, rl, config, cli
         throw new HttpError(502, 'gateway_unavailable');
       }
       if (payment.status !== 'approved' && payment.status !== 'refunded') return ok(200, { status: payment.status });
+      // Pedido com desconto do Pix só vale pago por Pix (a página do Mercado Pago já esconde as outras formas).
+      if (payment.status === 'approved' && payment.choice === 'pix' && payment.type && payment.type !== 'bank_transfer') {
+        log('checkout_pix_paid_other_way', { type: payment.type });
+        return ok(200, { ignored: true });
+      }
       try {
         if (payment.status === 'refunded') { // estorno feito aqui ou direto no site do Mercado Pago
           const result = await gotrue.rpc(undefined, 'gateway_mark_refunded', { p_key: config.mercadoPago.dbKey, p_order_id: payment.orderId, p_ref: payment.id });

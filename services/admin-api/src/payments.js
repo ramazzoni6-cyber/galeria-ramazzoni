@@ -41,7 +41,10 @@ export function registerPaymentRoutes({ route, gotrue, ok, rl, config, clientIp 
     handler: wrap(async ({ req }) => {
       const { windowMs, quotePerClient } = config.limits;
       if (!rl.hit(`pay:${clientIp(req, config)}`, quotePerClient, windowMs).ok) throw new HttpError(429, 'rate_limited');
-      return ok(200, { methods: await gotrue.rpc(undefined, 'payment_options', {}) });
+      // Formas ativas e o % do Pix (0 = sem desconto). Nunca instruções nem chave Pix.
+      const d = await gotrue.rpc(undefined, 'store_payment_display', {});
+      const pct = Number(d?.pixDiscountPercent);
+      return ok(200, { methods: Array.isArray(d?.methods) ? d.methods : [], pixDiscountPercent: Number.isFinite(pct) ? pct : 0 });
     }),
   });
 
@@ -83,6 +86,20 @@ export function registerPaymentRoutes({ route, gotrue, ok, rl, config, clientIp 
     handler: async ({ session, params }) => {
       await gotrue.rpc(session.accessToken, 'delete_payment_method', { p_id: requireUuid(params.id) });
       return ok(200, {});
+    },
+  });
+
+  // Desconto no Pix (0 a 30%). Quem aplica no pedido é o banco.
+  admin('GET', '/api/admin/payments/pix-discount', {
+    handler: async ({ session }) => ok(200, { percent: Number((await gotrue.rpc(session.accessToken, 'admin_payment_settings', {}))?.pixDiscountPercent ?? 0) }),
+  });
+  admin('PUT', '/api/admin/payments/pix-discount', {
+    body: true,
+    handler: async ({ session, body }) => {
+      const p = body?.percent;
+      if (typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 30 || Math.round(p * 100) !== p * 100) throw new HttpError(422, 'validation_failed');
+      await gotrue.rpc(session.accessToken, 'save_pix_discount', { p_percent: p });
+      return ok(200, { percent: p });
     },
   });
 

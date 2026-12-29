@@ -1,6 +1,7 @@
 import { formatCentsToBRL } from '../utils/Formatters.js';
 
 import { freeShippingNote, requestQuote } from './ShippingQuote.js';
+import { loadPayment, percentText } from './PaymentInfo.js';
 
 // Pagamento na sacola (Fases 13/14). Só aparece se o servidor disser que o Mercado Pago está ligado.
 // O cliente escolhe endereço e frete; preço, estoque e frete são conferidos no servidor.
@@ -74,11 +75,27 @@ export async function previewCoupon(apiUrl, token, payload, fetchImpl = (...a) =
   return data;
 }
 
-// Valores do resumo com o cupom (o servidor confere tudo de novo na hora de pagar).
-export function totals(subtotal, shippingCents, coupon) {
+// Valores do resumo com o cupom e o desconto do Pix (o servidor confere tudo de novo na hora de pagar).
+// O Pix vale sobre os produtos já com cupom de produto; nunca sobre o frete (igual ao banco).
+export function totals(subtotal, shippingCents, coupon, pixPercent = 0) {
   const sub = Number.isInteger(coupon?.subtotalCents) ? coupon.subtotalCents : subtotal;
   const discount = coupon?.discountCents ?? 0;
-  return { subtotal: sub, discount, total: Math.max(0, sub + shippingCents - discount) };
+  const productCoupon = coupon && (coupon.kind === 'percent' || coupon.kind === 'fixed') ? discount : 0;
+  let pix = pixPercent > 0 ? Math.floor((Math.max(0, sub - productCoupon) * pixPercent) / 100) : 0;
+  pix = Math.max(0, Math.min(pix, sub + shippingCents - discount - 100));
+  return { subtotal: sub, discount, pix, total: Math.max(0, sub + shippingCents - discount - pix) };
+}
+
+// Escolhas de pagamento conforme as formas ativas no painel. Sem lista, nenhuma escolha (vale cartão).
+export function paymentChoices(payment) {
+  const kinds = new Set((payment?.methods ?? []).map((m) => m.kind));
+  const out = [];
+  if (kinds.has('pix')) out.push({ value: 'pix', title: 'Pix', percent: payment.pixDiscountPercent ?? 0 });
+  if (kinds.has('credit_card') || kinds.has('debit_card')) {
+    const card = payment.methods.find((m) => m.kind === 'credit_card');
+    out.push({ value: 'card', title: 'Cartão', installments: card?.maxInstallments ?? 1 });
+  }
+  return out;
 }
 
 export async function startCheckout(apiUrl, token, payload, fetchImpl = (...a) => fetch(...a)) {
@@ -123,6 +140,7 @@ export class Checkout {
     this.quoteKey = '';
     this.options = [];
     this.coupon = null;
+    this.payment = ''; // 'pix' ou 'card'
   }
 
   // Uma consulta por vez: quem chamar durante a espera recebe a mesma resposta.
@@ -304,7 +322,12 @@ export class Checkout {
       const method = this.options.find((o) => o.id === this.methodId && isPayableOption(o));
       const couponKey = `${this.quoteKey}|${this.methodId}|${method?.priceCents}`;
       if (this.coupon && this.coupon.key !== couponKey) this.coupon = null; // mudou frete ou sacola: aplica de novo
-      const sum = totals(subtotal, this.step > 1 && method ? method.priceCents : 0, this.coupon);
+      const payInfo = this.step === 3 ? await loadPayment(this.apiUrl) : null;
+      const choices = paymentChoices(payInfo);
+      if (!choices.some((c) => c.value === this.payment)) this.payment = choices[0]?.value ?? '';
+      const pixChoice = choices.find((c) => c.value === 'pix');
+      const pixPercent = this.payment === 'pix' ? pixChoice?.percent ?? 0 : 0;
+      const sum = totals(subtotal, this.step > 1 && method ? method.priceCents : 0, this.coupon, pixPercent);
       if (this.step === 3) {
         const couponBox = el('div', 'checkout-coupon');
         if (this.coupon) {
@@ -343,9 +366,26 @@ export class Checkout {
           couponBox.append(label, form);
         }
         panel.append(couponBox);
-        panel.append(el('h3', 'checkout-heading', 'Pagamento'),
-          el('p', 'checkout-help', 'Você será levado a uma página segura do Mercado Pago para pagar. Nós não vemos nem guardamos os dados do seu cartão. O pedido é confirmado assim que o pagamento for aprovado.'));
-        const pay = el('button', 'btn btn-gold', `Pagar ${formatCentsToBRL(sum.total)} no Mercado Pago`);
+        panel.append(el('h3', 'checkout-heading', 'Pagamento'));
+        if (choices.length > 1) {
+          const list = el('div', 'checkout-options');
+          list.setAttribute('role', 'radiogroup');
+          list.setAttribute('aria-label', 'Forma de pagamento');
+          for (const c of choices) {
+            const detail = c.value === 'pix'
+              ? (c.percent > 0 ? `${percentText(c.percent)} de desconto nos produtos · aprovação na hora` : 'Aprovação na hora')
+              : (c.installments > 1 ? `Crédito em até ${c.installments}x ou débito` : 'Crédito ou débito');
+            const t = totals(subtotal, method ? method.priceCents : 0, this.coupon, c.value === 'pix' ? c.percent : 0);
+            const { input, label } = choice('pagamento', c.value, this.payment === c.value, c.title, detail, formatCentsToBRL(t.total));
+            input.addEventListener('change', () => { this.payment = c.value; draw(); });
+            list.append(label);
+          }
+          panel.append(list);
+        }
+        panel.append(el('p', 'checkout-help', this.payment === 'pix'
+          ? 'Você será levado a uma página segura do Mercado Pago para pagar com Pix (QR Code ou copia e cola). O pedido é confirmado assim que o pagamento for aprovado.'
+          : 'Você será levado a uma página segura do Mercado Pago para pagar. Nós não vemos nem guardamos os dados do seu cartão. O pedido é confirmado assim que o pagamento for aprovado.'));
+        const pay = el('button', 'btn btn-gold', `Pagar ${formatCentsToBRL(sum.total)}${this.payment === 'pix' ? ' no Pix' : ' no Mercado Pago'}`);
         pay.type = 'button';
         pay.disabled = !method;
         pay.addEventListener('click', async () => {
@@ -358,6 +398,7 @@ export class Checkout {
               addressId: this.addressId,
               shippingCents: method.priceCents, // só para o servidor avisar se mudou; quem decide é ele
               ...(this.coupon ? { couponCode: this.coupon.code } : {}),
+              ...(this.payment ? { payment: this.payment } : {}),
             });
             this.onRedirect(url);
           } catch (e) {
@@ -388,6 +429,7 @@ export class Checkout {
       summary.append(row('Subtotal', formatCentsToBRL(sum.subtotal)));
       if (this.step > 1 && method) summary.append(row(`Frete · ${method.name}`, price(method.priceCents)));
       if (sum.discount) summary.append(row(`Cupom ${this.coupon.code}`, `−${formatCentsToBRL(sum.discount)}`, 'is-discount'));
+      if (sum.pix) summary.append(row(`Desconto Pix (${percentText(pixPercent)})`, `−${formatCentsToBRL(sum.pix)}`, 'is-discount'));
       summary.append(row('Total', formatCentsToBRL(sum.total), 'is-total'));
 
       box.replaceChildren(stepper, panel, status, summary, nav);

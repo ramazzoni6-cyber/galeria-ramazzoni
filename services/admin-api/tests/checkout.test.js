@@ -123,7 +123,7 @@ test('iniciar com Correios: o servidor calcula o frete de novo e cria o pedido c
   assert.ok(calls.some((c) => c.url.startsWith('/preco/v1/nacional/03298') && c.url.includes('cepDestino=01310100')));
   assert.equal(rpc('store_checkout_create').length, 0);
   assert.deepEqual(rpc('store_checkout_create_quoted')[0].body, {
-    p_items: BODY.items, p_method_id: PAC, p_address_id: BODY.addressId, p_key: KEY, p_shipping_cents: 1839, p_cep: '01310100',
+    p_items: BODY.items, p_method_id: PAC, p_address_id: BODY.addressId, p_payment: 'card', p_key: KEY, p_shipping_cents: 1839, p_cep: '01310100',
   });
 });
 
@@ -216,4 +216,36 @@ test('cupom recusado pelo banco vira mensagem conhecida', async () => {
   const s = await setup({ rpcs: { store_checkout_create: { status: 400, data: { code: '22023', message: 'coupon_expired' } } } });
   const r = await s.app.call('POST', '/api/checkout/start', { origin: STORE, headers: AUTH, body: { ...BODY, couponCode: 'VENCIDO' } });
   assert.deepEqual([r.status, r.json.error], [422, 'coupon_expired']);
+});
+
+test('Pix: escolha vai ao banco e a página do Mercado Pago mostra só o Pix', async () => {
+  const pixOrder = { ...ORDER, discountCents: 1000, pixDiscountCents: 1000, payment: 'pix', totalCents: 20500 };
+  const { app, rpc, calls } = await setup({ rpcs: { store_checkout_create: { status: 200, data: pixOrder } } });
+  const r = await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, shippingCents: 1500, payment: 'pix' }, headers: AUTH });
+  assert.equal(r.status, 201);
+  assert.equal(rpc('store_checkout_create')[0].body.p_payment, 'pix');
+  const pref = calls.find((c) => c.url === '/checkout/preferences').body;
+  assert.deepEqual(pref.payment_methods.excluded_payment_types.map((x) => x.id).sort(), ['atm', 'credit_card', 'debit_card', 'prepaid_card', 'ticket']);
+  assert.equal(pref.metadata.payment, 'pix');
+  assert.equal(pref.items.length, 1, 'com desconto: um item com o total');
+  assert.equal(pref.items[0].unit_price, 205);
+  assert.equal((await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, payment: 'boleto' }, headers: AUTH })).status, 422);
+});
+
+test('Cartão: esconde Pix e boleto; sem escolha vale cartão', async () => {
+  const { app, rpc, calls } = await setup();
+  await app.call('POST', '/api/checkout/start', { origin: STORE, body: { ...BODY, shippingCents: 1500 }, headers: AUTH });
+  assert.equal(rpc('store_checkout_create')[0].body.p_payment, 'card');
+  const pref = calls.find((c) => c.url === '/checkout/preferences').body;
+  assert.deepEqual(pref.payment_methods.excluded_payment_types.map((x) => x.id).sort(), ['bank_transfer', 'ticket']);
+});
+
+test('aviso: pedido do Pix pago de outro jeito não é confirmado', async () => {
+  const card = { id: 56, status: 'approved', external_reference: ORDER.id, transaction_amount: 205, payment_type_id: 'credit_card', metadata: { payment: 'pix' } };
+  let s = await setup({ payment: card });
+  assert.equal((await hook(s.app, '56')).json.ignored, true);
+  assert.equal(s.rpc('gateway_confirm_payment').length, 0);
+  s = await setup({ payment: { ...card, payment_type_id: 'bank_transfer' } });
+  assert.equal((await hook(s.app, '56')).status, 200);
+  assert.equal(s.rpc('gateway_confirm_payment').length, 1, 'Pix pago por Pix: confirma');
 });

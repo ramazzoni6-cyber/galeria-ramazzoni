@@ -65,10 +65,34 @@ export function paymentsView(ctx) {
       }));
   }
 
+  // Desconto no Pix: vale nas compras do site pagas por Pix. O banco aplica no pedido; a loja mostra o preço no Pix.
+  function pixCard(percent, pixActive) {
+    const pct = field('Desconto no Pix (%)', 'input', { type: 'number', min: '0', max: '30', step: '0.5', inputmode: 'decimal' });
+    pct.input.value = String(percent ?? 0);
+    const note = el('p', { class: 'muted', text: '' });
+    const show = (p) => {
+      note.textContent = !pixActive ? 'A forma "Pix" está desativada ou não existe: o desconto não aparece até ativá-la abaixo.'
+        : p > 0 ? `Na loja: "R$ 100,00" aparece como "R$ ${(100 - p).toFixed(2).replace('.', ',')} no Pix". O desconto vale só sobre os produtos, não sobre o frete.`
+          : 'Sem desconto: a loja mostra o mesmo preço para Pix e cartão.';
+    };
+    show(percent ?? 0);
+    pct.input.addEventListener('input', () => show(Number(pct.input.value) || 0));
+    return el('section', { class: 'card form-card' }, el('h3', { text: 'Desconto no Pix' }),
+      el('p', { class: 'muted', text: 'De 0 a 30%. Use 0 para não dar desconto. Pedidos com desconto só podem ser pagos por Pix.' }),
+      ...pct.nodes, note,
+      button('Salvar desconto', async () => {
+        const v = Number(String(pct.input.value).replace(',', '.'));
+        if (!Number.isFinite(v) || v < 0 || v > 30) { ctx.error.textContent = 'Informe um desconto de 0 a 30%.'; return; }
+        const res = await call(ctx, 'PUT', '/api/admin/payments/pix-discount', { percent: Math.round(v * 100) / 100 });
+        if (res) { show(v); ctx.error.textContent = ''; note.textContent = `Salvo: ${v}% no Pix. ${note.textContent}`; }
+      }));
+  }
+
   async function load() {
-    const [res, gw] = await Promise.all([
+    const [res, gw, pix] = await Promise.all([
       call(ctx, 'GET', '/api/admin/payments/methods'),
       api('GET', '/api/admin/payments/gateway').then((r) => (r.ok ? r.data : null)).catch(() => null),
+      api('GET', '/api/admin/payments/pix-discount').then((r) => (r.ok ? r.data : null)).catch(() => null),
     ]);
     if (!res) return;
     const form = el('div', {});
@@ -90,10 +114,11 @@ export function paymentsView(ctx) {
           if (window.confirm(`Excluir "${m.name}"?`) && await call(ctx, 'DELETE', `/api/admin/payments/methods/${m.id}`)) load();
         }, 'secondary'))));
     if (!res.data.methods.length) rows.push(el('p', { class: 'muted', text: 'Nenhuma forma cadastrada.' }));
-    box.replaceChildren(gateway,
+    const pixActive = res.data.methods.some((m) => m.kind === 'pix' && m.active);
+    box.replaceChildren(gateway, pixCard(pix?.percent ?? 0, pixActive),
       el('section', { class: 'card' },
-        el('div', { class: 'bar' }, el('h3', { text: 'Formas combinadas no atendimento' }), button('+ Nova forma', () => form.replaceChildren(methodForm(null)))),
-        el('p', { class: 'muted', text: 'Usadas nos pedidos feitos pelo painel (balcão e WhatsApp). Não aparecem no pagamento do site.' }),
+        el('div', { class: 'bar' }, el('h3', { text: 'Formas de pagamento' }), button('+ Nova forma', () => form.replaceChildren(methodForm(null)))),
+        el('p', { class: 'muted', text: 'As ativas aparecem na página do produto (ex.: "Pix", "Cartão de crédito · até 3x") e nos pedidos feitos pelo painel. As instruções nunca aparecem na loja.' }),
         form, ...rows));
   }
 
