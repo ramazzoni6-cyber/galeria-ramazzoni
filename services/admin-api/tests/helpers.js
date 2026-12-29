@@ -86,6 +86,16 @@ export async function startMockUpstream(clock) {
       user.factors.push(f);
       return json(200, { id: f.id, type: 'totp', totp: { qr_code: 'data:image/svg+xml;utf8,<svg/>', secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/x' } });
     }
+    const del = url.pathname.match(/^\/auth\/v1\/factors\/([^/]+)$/);
+    if (del && req.method === 'DELETE') {
+      if (!user) return json(401, { error_code: 'bad_jwt' });
+      const claims = JSON.parse(Buffer.from(String(req.headers.authorization).split('.')[1], 'base64url'));
+      if (user.factors.some((x) => x.status === 'verified') && claims.aal !== 'aal2') return json(401, { error_code: 'insufficient_aal' });
+      const i = user.factors.findIndex((x) => x.id === del[1]);
+      if (i < 0) return json(404, { error_code: 'mfa_factor_not_found' });
+      user.factors.splice(i, 1);
+      return json(200, { id: del[1] });
+    }
     const m = url.pathname.match(/^\/auth\/v1\/factors\/([^/]+)\/(challenge|verify)$/);
     if (m && user) {
       const f = user.factors.find((x) => x.id === m[1]);

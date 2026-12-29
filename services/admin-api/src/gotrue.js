@@ -137,6 +137,10 @@ export function createGoTrue({ supabaseUrl, publishableKey, timeoutMs, storageTi
         method: 'POST', token: accessToken, body: { challenge_id: challengeId, code },
       }));
     },
+    // Remove um autenticador (exige token aal2 quando a conta já tem autenticador confirmado).
+    async unenroll(accessToken, factorId) {
+      await call(`/auth/v1/factors/${encodeURIComponent(factorId)}`, { method: 'DELETE', token: accessToken });
+    },
     // Data API (PostgREST) e RPC com o token do USUÁRIO: RLS, GRANT de coluna e aal2 valem no banco.
     // `rows` pede a representação de volta (insert/update); update sem linha afetada devolve [].
     async rest(accessToken, method, path, body, { rows = false, upsertOn } = {}) {

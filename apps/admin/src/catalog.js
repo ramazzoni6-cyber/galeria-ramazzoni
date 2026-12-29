@@ -6,6 +6,7 @@ import { customersView, ordersView, reportsView } from './orders.js';
 import { paymentsView } from './payments.js';
 import { bannersView } from './banners.js';
 import { promotionsView } from './promotions.js';
+import { accountView } from './account.js';
 import { productsView } from './products.js';
 import { productShippingCard, shippingView } from './shipping.js';
 import { publicationSection } from './publication.js';
@@ -40,6 +41,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
       ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Promoções', promotions], ['Envio', shipping], ['Pagamento', payments]]],
       ['Sistema', [['Usuários', users], ['Auditoria', audit]]],
     ] : []),
+    ['Minha conta', [['Segurança', security]]],
   ];
   const button = (text, onClick, props = {}) => {
     const b = el('button', { type: 'button', text, ...props });
@@ -87,6 +89,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   function stations() { section('Estações da galeria', stationsView, stations, 'Estações'); }
   function users() { section('Usuários', usersView, users); }
   function audit() { section('Auditoria', auditView, audit); }
+  function security() { section('Segurança', (ctx) => accountView({ ...ctx, onSignedOut: (msg) => onSessionLost(msg) }), security); }
 
   function list() {
     current = 'Produtos';

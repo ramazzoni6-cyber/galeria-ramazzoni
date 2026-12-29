@@ -23,9 +23,9 @@ function panel(...content) {
   app.replaceChildren(el('h1', { class: 'brand', text: 'RAMAZZONI ' }, el('span', { text: 'Administração' })), ...content);
 }
 
-function sessionLost() {
+function sessionLost(message) {
   setCsrf(null);
-  auth.showLogin('Sua sessão expirou. Entre novamente.');
+  auth.showLogin(typeof message === 'string' ? message : 'Sua sessão expirou. Entre novamente.');
 }
 
 async function logout() {

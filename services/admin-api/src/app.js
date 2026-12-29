@@ -373,6 +373,143 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
     },
   });
 
+  // ---------------------------------------------- Minha conta → aplicativo autenticador
+  // Para trocar de celular ou de aplicativo: adiciona o novo (confirmado com um código dele) e depois remove
+  // o antigo. Regras: só com sessão completa (aal2) e perfil ativo; no máximo 3 autenticadores; nunca remove
+  // o último (o painel sempre exige a verificação em duas etapas); remover pede um código de OUTRO
+  // autenticador, que continua valendo, e encerra todas as sessões (entrar de novo prova o novo aparelho).
+  const MAX_FACTORS = 3;
+  const verifiedTotp = (factors) => factors.filter((f) => f && f.factor_type === 'totp' && f.status === 'verified' && typeof f.id === 'string');
+  const mfaLimit = (id, session) => {
+    const { windowMs, mfaPerSession, mfaPerUser } = config.limits;
+    const bySession = rl.hit(`mfa:sid:${id}`, mfaPerSession, windowMs);
+    const byUser = rl.hit(`mfa:uid:${session.userId}`, mfaPerUser, windowMs);
+    if (!bySession.ok || !byUser.ok) {
+      log('mfa_rate_limited', { uid: shortHash(session.userId) });
+      throw Object.assign(new HttpError(429, 'rate_limited'), { retryAfterSec: Math.max(bySession.retryAfterSec ?? 0, byUser.retryAfterSec ?? 0) });
+    }
+  };
+  const readCode = (body) => {
+    const code = typeof body?.code === 'string' ? body.code.trim() : '';
+    if (!CODE_RE.test(code)) throw new HttpError(400, 'invalid_request');
+    return code;
+  };
+  async function verifyWith(session, factorId, code) {
+    try {
+      const challengeId = await gotrue.challenge(session.accessToken, factorId);
+      const tokens = await gotrue.verify(session.accessToken, factorId, challengeId, code);
+      if (tokens.userId !== session.userId || tokens.aal !== 'aal2') throw new UpstreamError(502, 'bad_verify_response');
+      return tokens;
+    } catch (e) {
+      if (e instanceof UpstreamError && [400, 401, 422].includes(e.status)) {
+        log('mfa_failed', { uid: shortHash(session.userId) });
+        throw new HttpError(401, 'invalid_code');
+      }
+      throw upstreamToHttp(e);
+    }
+  }
+  async function listFactors(session) {
+    try {
+      return verifiedTotp((await gotrue.getUser(session.accessToken)).factors);
+    } catch (e) {
+      throw upstreamToHttp(e);
+    }
+  }
+  const publicFactor = (session) => (f, i) => ({
+    id: f.id,
+    label: `Autenticador ${i + 1}`,
+    createdAt: typeof f.created_at === 'string' ? f.created_at : null,
+    current: f.id === session.verifiedFactorId,
+  });
+
+  route('GET', '/api/auth/mfa/factors', {
+    auth: 'staff',
+    handler: async ({ session }) => {
+      const list = await listFactors(session);
+      return ok(200, { factors: list.map(publicFactor(session)), max: MAX_FACTORS, adding: Boolean(session.addFactorId) });
+    },
+  });
+
+  route('POST', '/api/auth/mfa/factors', {
+    auth: 'staff',
+    body: true,
+    handler: async ({ session }) => {
+      const list = await listFactors(session);
+      if (list.length >= MAX_FACTORS) throw new HttpError(409, 'too_many_factors');
+      // Um cadastro pela metade (QR lido mas não confirmado) é descartado antes de começar outro.
+      if (session.addFactorId) await gotrue.unenroll(session.accessToken, session.addFactorId).catch(() => {});
+      let enrolled;
+      try {
+        enrolled = await gotrue.enrollTotp(session.accessToken, `rmz-${Date.now().toString(36)}-${randomToken(3)}`);
+      } catch (e) {
+        throw upstreamToHttp(e);
+      }
+      session.addFactorId = enrolled.factorId;
+      log('mfa_factor_add_started', { uid: shortHash(session.userId) });
+      return ok(200, { qrCode: enrolled.qrCode, secret: enrolled.secret, uri: enrolled.uri });
+    },
+  });
+
+  route('POST', '/api/auth/mfa/factors/confirm', {
+    auth: 'staff',
+    body: true,
+    handler: async ({ id, session, body }) => {
+      const code = readCode(body);
+      if (!session.addFactorId) throw new HttpError(409, 'no_factor');
+      mfaLimit(id, session);
+      const factorId = session.addFactorId;
+      const tokens = await verifyWith(session, factorId, code);
+      session.accessToken = tokens.accessToken;
+      session.refreshToken = tokens.refreshToken;
+      session.expiresAt = tokens.expiresAt;
+      session.aal = 'aal2';
+      session.verifiedFactorId = factorId;
+      session.addFactorId = null;
+      rl.reset(`mfa:sid:${id}`);
+      log('mfa_factor_added', { uid: shortHash(session.userId) });
+      return ok(200, { ok: true });
+    },
+  });
+
+  route('POST', '/api/auth/mfa/factors/cancel', {
+    auth: 'staff',
+    body: true,
+    handler: async ({ session }) => {
+      if (session.addFactorId) await gotrue.unenroll(session.accessToken, session.addFactorId).catch(() => {});
+      session.addFactorId = null;
+      return ok(200, { ok: true });
+    },
+  });
+
+  route('POST', '/api/auth/mfa/factors/:factorId/remove', {
+    auth: 'staff',
+    body: true,
+    handler: async ({ id, session, body, params, res }) => {
+      const code = readCode(body);
+      const list = await listFactors(session);
+      const target = list.find((f) => f.id === params.factorId);
+      if (!target) throw new HttpError(404, 'not_found');
+      const others = list.filter((f) => f.id !== target.id);
+      if (!others.length) throw new HttpError(409, 'last_factor');
+      const keep = typeof body.withFactorId === 'string' ? others.find((f) => f.id === body.withFactorId)
+        : others.length === 1 ? others[0] : null;
+      if (!keep) throw new HttpError(400, 'choose_factor');
+      mfaLimit(id, session);
+      const tokens = await verifyWith(session, keep.id, code);
+      try {
+        await gotrue.unenroll(tokens.accessToken, target.id);
+      } catch (e) {
+        throw upstreamToHttp(e);
+      }
+      // Encerra todas as sessões (inclusive esta): quem estiver com o aparelho antigo perde o acesso já.
+      await gotrue.logoutEverywhere(tokens.accessToken).catch(() => {});
+      store.destroyByUser(session.userId);
+      res.setHeader('Set-Cookie', clearCookie(config));
+      log('mfa_factor_removed', { uid: shortHash(session.userId) });
+      return ok(200, { ok: true, loggedOut: true });
+    },
+  });
+
   route('POST', '/api/auth/logout', {
     auth: 'none',
     handler: async ({ req, res }) => {

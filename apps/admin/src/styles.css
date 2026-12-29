@@ -349,3 +349,10 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
   .variation-row > :not(.variation-color):not(.variation-chevron) { grid-column: 1; }
   .variation-chevron { grid-row: 1; grid-column: 2; }
 }
+
+/* Minha conta → Segurança (aplicativo autenticador) */
+.account .steps { margin: .25rem 0 .75rem 1.25rem; padding: 0; line-height: 1.6; }
+.account .code-input { max-width: 9rem; font-size: 1.25rem; letter-spacing: .3em; text-align: center; }
+.account .secret { display: inline-block; padding: .25rem .5rem; border: 1px solid var(--line); overflow-wrap: anywhere; user-select: all; }
+.account .success { color: #1f5c35; font-weight: 600; }
+.account .success:empty { display: none; }
