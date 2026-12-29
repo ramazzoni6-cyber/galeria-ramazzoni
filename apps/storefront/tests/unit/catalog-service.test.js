@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PRODUCTS, applyRemoteProducts } from '../../src/data/products.js';
-import { buildRemoteStationMap, loadRemoteCatalog, mapMedia, mapRemoteProduct, mediaUrl, sortSizes } from '../../src/data/CatalogService.js';
+import { buildRemoteStationMap, loadCatalogWithRetry, loadRemoteCatalog, mapMedia, mapRemoteProduct, mediaUrl, sortSizes } from '../../src/data/CatalogService.js';
 
 const BASE = 'http://127.0.0.1:54321/storage/v1/object/public/media-public';
 const dir = 'products/aaa/bbb/ccc111';
@@ -113,4 +113,25 @@ test('tamanhos aparecem do menor para o maior, e não em ordem alfabética', () 
   p.variants = ['G', 'GG', 'M', 'P'].map((size) => ({ ...p.variants[0], size, sku: `T-${size}` }));
   const base = { stationIndex: 1, stationCode: '01', gallerySide: 'left' };
   assert.deepEqual(mapRemoteProduct(p, base, 'https://x.supabase.co/storage/v1/object/public/media-public/')?.sizes, ['P', 'M', 'G', 'GG']);
+});
+
+test('internet lenta: strict devolve null na falha e a loja tenta de novo com mais paciência', async () => {
+  const boom = async () => { throw new Error('rede'); };
+  assert.equal(await loadRemoteCatalog({ supabaseUrl: 'http://127.0.0.1:54321', publishableKey: 'pk', baseProducts: [...PRODUCTS], fetchImpl: boom, strict: true }), null);
+  const bad = async () => ({ ok: false, json: async () => ({}) });
+  assert.equal(await loadRemoteCatalog({ supabaseUrl: 'http://127.0.0.1:54321', publishableKey: 'pk', baseProducts: [...PRODUCTS], fetchImpl: bad, strict: true }), null);
+
+  let tries = 0;
+  const retries = [];
+  const flaky = async (url) => {
+    if (url.includes('public_gallery')) tries += 1;
+    if (tries < 3) throw new Error('lenta');
+    return { ok: true, json: async () => (url.includes('public_gallery') ? [{ station: 2, payload: { slug: 'camisa-teste' } }] : [{ payload: payload() }]) };
+  };
+  const out = await loadCatalogWithRetry({ supabaseUrl: 'http://127.0.0.1:54321', publishableKey: 'pk', baseProducts: [...PRODUCTS], fetchImpl: flaky, wait: async () => {}, onRetry: (n) => retries.push(n) });
+  assert.deepEqual(Object.keys(out), ['2']);
+  assert.deepEqual(retries, [1, 2]);
+
+  const never = await loadCatalogWithRetry({ supabaseUrl: 'http://127.0.0.1:54321', publishableKey: 'pk', baseProducts: [...PRODUCTS], fetchImpl: boom, wait: async () => {} });
+  assert.equal(never, null, 'depois de todas as tentativas: null (nunca as peças de exemplo)');
 });

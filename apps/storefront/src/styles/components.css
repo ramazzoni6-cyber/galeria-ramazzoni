@@ -901,3 +901,44 @@
 
 /* Amostras de cor no cartão do catálogo */
 .catalog-item-colors { display: flex; gap: 6px; margin-top: 6px; }
+
+/* Tela de abertura (coleção carregando com internet lenta / falha com "Tentar de novo") */
+.boot-status {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 38%, var(--color-walnut) 0%, var(--color-black) 72%);
+  color: var(--color-offwhite);
+  text-align: center;
+}
+.boot-status[hidden] { display: none; }
+.boot-status-box { display: grid; justify-items: center; gap: 14px; max-width: 360px; }
+.boot-status-crest { width: 96px; height: auto; }
+.boot-status-title { margin: 0; font-family: var(--font-serif); font-size: 1.6rem; letter-spacing: 0.3em; color: var(--color-offwhite); }
+.boot-status-message { margin: 0; font-size: 0.95rem; line-height: 1.5; color: var(--color-beige); }
+.boot-status-spinner {
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--color-gold-muted);
+  border-top-color: var(--color-gold);
+  border-radius: 50%;
+  animation: boot-spin 0.9s linear infinite;
+}
+.boot-status-spinner[hidden] { display: none; }
+.boot-status-retry {
+  min-height: var(--touch-min);
+  padding: 0 22px;
+  border: 1px solid var(--color-gold);
+  border-radius: 999px;
+  background: var(--color-gold);
+  color: var(--color-black);
+  font: 600 0.95rem var(--font-sans);
+  cursor: pointer;
+}
+.boot-status-retry:focus-visible { outline: 2px solid var(--color-gold-bright); outline-offset: 3px; }
+.boot-status-retry[hidden] { display: none; }
+@keyframes boot-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .boot-status-spinner { animation-duration: 2.4s; } }

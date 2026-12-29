@@ -168,7 +168,8 @@ export function buildRemoteStationMap(gallery, catalog, baseProducts, mediaBase)
   return out;
 }
 
-export async function loadRemoteCatalog({ supabaseUrl, publishableKey, baseProducts, fetchImpl = fetch, timeoutMs = 2500 }) {
+// strict: falha de rede/servidor devolve null (em vez de {}), para a loja saber que precisa tentar de novo.
+export async function loadRemoteCatalog({ supabaseUrl, publishableKey, baseProducts, fetchImpl = fetch, timeoutMs = 2500, strict = false }) {
   const origin = String(supabaseUrl ?? '').replace(/\/+$/, '');
   if (!/^https?:\/\/[^\s/]+$/.test(origin) || !publishableKey) return {};
   const headers = { apikey: publishableKey, Authorization: `Bearer ${publishableKey}`, Accept: 'application/json' };
@@ -187,8 +188,23 @@ export async function loadRemoteCatalog({ supabaseUrl, publishableKey, baseProdu
       get('public_gallery?select=station,payload&order=station.asc'),
       get('public_catalog?select=payload'),
     ]);
+    if (strict && (!Array.isArray(gallery) || !Array.isArray(catalog))) return null;
     return buildRemoteStationMap(gallery, catalog, baseProducts, `${origin}/storage/v1/object/public/media-public`);
   } catch {
-    return {};
+    return strict ? null : {};
   }
+}
+
+// Internet lenta: tenta algumas vezes, com mais paciência a cada vez, antes de desistir (null).
+// Nunca devolve as peças de exemplo como se fossem a coleção.
+export async function loadCatalogWithRetry({ timeouts = [5000, 9000, 15000], wait = (ms) => new Promise((r) => setTimeout(r, ms)), onRetry, ...options }) {
+  for (let i = 0; i < timeouts.length; i += 1) {
+    const out = await loadRemoteCatalog({ ...options, timeoutMs: timeouts[i], strict: true });
+    if (out) return out;
+    if (i < timeouts.length - 1) {
+      onRetry?.(i + 1);
+      await wait(800 * (i + 1));
+    }
+  }
+  return null;
 }

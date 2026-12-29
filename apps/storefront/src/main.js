@@ -8,7 +8,8 @@ import {
   applyRemoteProducts,
   removeRetiredSamples,
 } from './data/products.js';
-import { loadRemoteCatalog } from './data/CatalogService.js';
+import { loadCatalogWithRetry } from './data/CatalogService.js';
+import { BootStatus } from './ui/BootStatus.js';
 import { BANNERS, loadBanners } from './data/BannerService.js';
 import { applyFlashSales, loadFlashSales } from './data/FlashSales.js';
 import { searchWithProduct, slugFromSearch } from './data/ProductLink.js';
@@ -867,11 +868,20 @@ async function bootstrap() {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   if (supabaseUrl && publishableKey) {
+    // Com o painel ligado, a loja só abre com a coleção real: internet lenta mostra "carregando" e tenta
+    // de novo; se não der, aviso com "Tentar de novo" (nunca as peças de exemplo no lugar).
+    const boot = new BootStatus();
+    const baseProducts = [...PRODUCTS];
     const [remote, banners, sales] = await Promise.all([
-      loadRemoteCatalog({ supabaseUrl, publishableKey, baseProducts: [...PRODUCTS] }),
-      loadBanners({ supabaseUrl, publishableKey }),
-      loadFlashSales({ supabaseUrl, publishableKey }),
+      loadCatalogWithRetry({ supabaseUrl, publishableKey, baseProducts, onRetry: (n) => boot.slow(n) }),
+      loadBanners({ supabaseUrl, publishableKey, timeoutMs: 6000 }),
+      loadFlashSales({ supabaseUrl, publishableKey, timeoutMs: 6000 }),
     ]);
+    if (!remote) {
+      boot.failed(() => { boot.done(); bootstrap(); });
+      return;
+    }
+    boot.done();
     applyRemoteProducts(remote);
     try { applyFlashSales(PRODUCTS, sales); } catch { /* oferta nunca derruba a loja */ }
     BANNERS.push(...banners);
