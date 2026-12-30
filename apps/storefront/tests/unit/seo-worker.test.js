@@ -57,3 +57,10 @@ test('mapa do site: início, produtos válidos e privacidade', () => {
   assert.ok(!x.includes('a&b'));
   assert.match(x, /privacidade.html/);
 });
+
+test('sem cadeado (http://) vai para https:// com o mesmo caminho', async () => {
+  const { default: worker } = await import('../../worker/index.js');
+  const res = await worker.fetch(new Request('http://ramazzoni.com.br/?produto=moletom-gola'), {});
+  assert.equal(res.status, 301);
+  assert.equal(res.headers.get('location'), 'https://ramazzoni.com.br/?produto=moletom-gola');
+});

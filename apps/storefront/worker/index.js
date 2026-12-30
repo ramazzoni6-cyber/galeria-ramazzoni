@@ -70,6 +70,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.hostname === OLD_HOST) return Response.redirect(`${SITE}${url.pathname}${url.search}`, 301);
+    // Sem cadeado (http://): manda para https:// (o teste "hacker" confere isto todo dia).
+    if (url.protocol === 'http:') return Response.redirect(`https://${url.host}${url.pathname}${url.search}`, 301);
 
     if (url.pathname === '/sitemap.xml') {
       let rows = [];

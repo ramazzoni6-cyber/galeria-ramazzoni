@@ -1,4 +1,4 @@
-# Testes automáticos: rodam a cada envio para a main e em toda proposta de mudança (Pull Request).
+# Testes automáticos: rodam a cada envio para a main, em toda proposta de mudança (Pull Request) e todo dia.
 # Se algo quebrar, o GitHub marca em vermelho e avisa por e-mail. Nenhum segredo é usado aqui.
 name: Testes
 
@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "30 9 * * *" # todo dia, 6h30 em Brasília (pega peça externa que mudou e quebrou algo)
   workflow_dispatch:
 
 permissions:

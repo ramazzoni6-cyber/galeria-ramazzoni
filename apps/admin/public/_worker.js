@@ -8,7 +8,8 @@ export default {
       const asset = await env.ASSETS.fetch(request);
       const res = new Response(asset.body, asset);
       // O painel não pode ser embutido em outra página nem indexado.
-      res.headers.set('content-security-policy', "frame-ancestors 'none'");
+      // Mesma política da página (meta), agora no cabeçalho: vale antes de o HTML ser lido e inclui frame-ancestors.
+      res.headers.set('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
       res.headers.set('x-frame-options', 'DENY');
       res.headers.set('referrer-policy', 'no-referrer');
       res.headers.set('x-robots-tag', 'noindex, nofollow');

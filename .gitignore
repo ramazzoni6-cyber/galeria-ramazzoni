@@ -44,3 +44,6 @@ supabase/.branches/
 
 # Backups locais (contêm dados reais)
 backups/
+
+# Relatórios do teste "hacker" (ficam só neste computador; nunca publicar)
+.security/
