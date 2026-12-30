@@ -117,7 +117,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
     nodes.push(publishChecklist({ productId: id, product, revision, variants, isAdmin }));
     nodes.push(publicationSection({ productId: id, product, revision, isAdmin, guard, error, reload }));
     nodes.push(revision && revision.state === 'draft' ? revisionForm(id, revision, error) : newRevisionBox(id, revision, error, reload));
-    nodes.push(...variationsSection({ productId: id, slug: product.slug, productName: revision?.name ?? '', variants,
+    nodes.push(...variationsSection({ productId: id, slug: product.slug, productName: revision?.name ?? '', variants, featuredColorId: product.featuredColorId,
       published: product.status === 'published', isAdmin, guard, error, reload, saved,
       onSaved: async (variantId, text) => { // recarrega sem tirar a pessoa do lugar
         const y = window.scrollY;

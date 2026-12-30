@@ -3,7 +3,7 @@ import { brl } from './format.js';
 import { colorTools } from './colors.js';
 import { helpRow } from './help.js';
 import { mediaSection } from './media.js';
-import { el } from './ui.js';
+import { MESSAGES, el, messageFor } from './ui.js';
 import { variantCard } from './variants.js';
 
 // Variações do produto em lista: uma linha por cor, fechada. Ao clicar, abre os tamanhos (preço, estoque,
@@ -28,15 +28,40 @@ export function summarize(colorId, variants, images = null) {
     hasMain: photos ? photos.some((x) => x.role === 'exposicao' && x.published) : null,
   };
 }
+// Cor que a loja mostra primeiro: a escolhida (se ainda existir) ou, sem escolha, a primeira em ordem alfabética
+// (mesma regra do banco). Puro, para testar.
+export function effectiveFeatured(colorIds, featuredColorId) {
+  if (featuredColorId && colorIds.includes(featuredColorId)) return { id: featuredColorId, auto: false };
+  const first = [...colorIds].sort()[0];
+  return first ? { id: first, auto: true } : null;
+}
+
 export function photoText(s) {
   if (s.photos == null) return 'Fotos: carregando…';
   if (!s.photos) return 'Sem fotos';
   return `${s.photos} ${s.photos === 1 ? 'foto' : 'fotos'}${s.waiting ? ` · ${s.waiting} a aprovar` : ''}`;
 }
 
-export function variationsSection({ productId, slug, productName, variants, published, isAdmin, guard, error, reload, saved, onSaved }) {
+export function variationsSection({ productId, slug, productName, variants, featuredColorId = null, published, isAdmin, guard, error, reload, saved, onSaved }) {
   const tools = colorTools({ productId, slug, variants, isAdmin, guard, error, reload });
-  const { colors } = tools;
+  const activeIds = [...new Set(variants.filter((v) => v.active !== false).map((v) => v.colorId))];
+  const featured = effectiveFeatured(activeIds, featuredColorId);
+  // A cor principal vem primeiro na lista, como na loja.
+  const colors = [...tools.colors].sort((a, b) => (b.id === featured?.id) - (a.id === featured?.id));
+
+  async function setFeatured(colorId, button) {
+    button.disabled = true;
+    error.textContent = '';
+    try {
+      const res = await api('PUT', `/api/admin/products/${encodeURIComponent(productId)}/featured-color`, { colorId }).catch(() => null);
+      if (!res) { error.textContent = MESSAGES.upstream_unavailable; return; }
+      if (guard(res)) return;
+      if (!res.ok) { error.textContent = messageFor(res); return; }
+      reload();
+    } finally {
+      button.disabled = false;
+    }
+  }
   const open = openSet(productId);
   if (saved) {
     const c = variants.find((v) => v.id === saved.id)?.colorId;
@@ -55,7 +80,8 @@ export function variationsSection({ productId, slug, productName, variants, publ
     const priceCell = el('span', { class: 'variation-cell' });
     const photoCell = el('span', { class: 'variation-cell' });
     const summary = el('summary', { class: 'variation-row' },
-      el('span', { class: 'variation-color' }, dot, el('strong', { text: c.name })),
+      el('span', { class: 'variation-color' }, dot, el('strong', { text: c.name }),
+        ...(featured?.id === c.id ? [el('span', { class: 'featured-badge', title: featured.auto ? 'Automática: nenhuma cor foi marcada, então vale a primeira em ordem alfabética.' : 'Cor em destaque na loja.', text: featured.auto ? '★ Principal (automática)' : '★ Principal' })] : [])),
       sizesCell, priceCell, stockCell, photoCell,
       el('span', { class: 'variation-chevron', 'aria-hidden': 'true', text: '›' }));
     const paint = () => {
@@ -76,7 +102,21 @@ export function variationsSection({ productId, slug, productName, variants, publ
       if (built) return;
       built = true;
       const list = variants.filter((v) => v.colorId === c.id);
+      const isMain = featured?.id === c.id;
+      const mainBox = el('div', { class: 'featured-box' });
+      if (isMain && !featured.auto) {
+        const undo = el('button', { type: 'button', class: 'secondary', text: 'Voltar ao automático' });
+        undo.addEventListener('click', () => setFeatured(null, undo));
+        mainBox.append(el('p', { text: '★ Esta é a cor principal: a loja mostra esta cor primeiro (catálogo, galeria 3D e página do produto).' }), undo);
+      } else {
+        const make = el('button', { type: 'button', text: '★ Tornar esta a cor principal' });
+        make.addEventListener('click', () => setFeatured(c.id, make));
+        mainBox.append(el('p', { class: 'muted', text: isMain
+          ? 'Hoje esta cor aparece primeiro só porque vem antes em ordem alfabética. Marque para fixar, ou abra outra cor e marque ela.'
+          : 'Marque para a loja mostrar esta cor primeiro (catálogo, galeria 3D e página do produto).' }), make);
+      }
       body.append(
+        mainBox,
         el('h4', { text: 'Cor' }), tools.existingRow(c.id),
         el('h4', { text: `Tamanhos (${list.length})` }),
         ...list.map((v) => variantCard(v, { isAdmin, guard, published, notice: saved?.id === v.id ? saved.text : '', onSaved })),

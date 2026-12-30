@@ -9,13 +9,13 @@ import { parseBody, patterns, requireUuid, t } from './validate.js';
 // O BFF valida formato e papel, mas a barreira final é o banco: mesmo que esta camada falhe, o editor
 // não consegue gravar preço/estoque/publicação (sem GRANT de coluna e sem permissão nas RPCs).
 
-const PRODUCT_COLS = 'id,slug,status,category_id,published_revision_id,version,created_at,updated_at';
+const PRODUCT_COLS = 'id,slug,status,category_id,published_revision_id,featured_color_id,version,created_at,updated_at';
 const REVISION_COLS = 'id,product_id,revision_no,state,name,short_description,description,composition,origin,care,collection_id,updated_at';
 const VARIANT_COLS = 'id,product_id,sku,color_id,color_name,swatch,size,price_cents,compare_at_price_cents,availability,active,updated_at';
 
 const product = (r) => ({
   id: r.id, slug: r.slug, status: r.status, categoryId: r.category_id,
-  publishedRevisionId: r.published_revision_id, version: r.version, updatedAt: r.updated_at,
+  publishedRevisionId: r.published_revision_id, featuredColorId: r.featured_color_id ?? null, version: r.version, updatedAt: r.updated_at,
 });
 const revision = (r) => (r ? {
   id: r.id, revisionNo: r.revision_no, state: r.state, name: r.name, shortDescription: r.short_description,
@@ -275,6 +275,18 @@ export function registerCatalogRoutes({ route, gotrue, ok, log }) {
       });
       audit('variant_price_set', ctx, { variant: id });
       return ok(200, { ok: true });
+    },
+  });
+
+  // Cor principal do anúncio: a loja mostra esta cor primeiro. null = automático (ordem alfabética).
+  staff('PUT', '/api/admin/products/:id/featured-color', {
+    body: true,
+    handler: async (ctx) => {
+      const id = requireUuid(ctx.params.id);
+      const b = parseBody(ctx.body, { colorId: (v) => (v === null ? null : t.str({ min: 1, max: 40, re: /^[a-z0-9]+(-[a-z0-9]+)*$/ })(v)) }, { required: ['colorId'] });
+      await gotrue.rpc(ctx.session.accessToken, 'set_featured_color', { p_product_id: id, p_color_id: b.colorId });
+      audit('featured_color_set', ctx, { product: id });
+      return ok(200, { featuredColorId: b.colorId });
     },
   });
 

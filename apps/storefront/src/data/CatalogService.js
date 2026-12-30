@@ -105,6 +105,10 @@ export function mapRemoteProduct(payload, base, mediaBase) {
       });
     }
 
+    // Cor principal escolhida no painel: vira a primeira (é a que a loja mostra de início em todo lugar).
+    const featured = typeof payload.featuredColorId === 'string' ? colors.findIndex((c) => c.id === payload.featuredColorId) : -1;
+    if (featured > 0) colors.unshift(...colors.splice(featured, 1));
+
     const mediaSets = {};
     for (const c of colors) {
       const items = Array.isArray(payload.mediaSets?.[c.mediaSetId]) ? payload.mediaSets[c.mediaSetId] : [];

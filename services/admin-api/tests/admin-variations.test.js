@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { photoText, summarize } from '../../../apps/admin/src/variations.js';
+import { effectiveFeatured, photoText, summarize } from '../../../apps/admin/src/variations.js';
 
 test('painel: resumo de cada variação de cor', () => {
   const variants = [
@@ -17,4 +17,11 @@ test('painel: resumo de cada variação de cor', () => {
   const c = summarize('cinza', variants, images);
   assert.deepEqual([c.price, photoText(c), c.hasMain], ['Sem preço', 'Sem fotos', false]);
   assert.equal(photoText(summarize('cinza', variants)), 'Fotos: carregando…');
+});
+
+test('cor principal: a marcada ou, sem marcação, a primeira em ordem alfabética', () => {
+  assert.deepEqual(effectiveFeatured(['preto', 'bege'], 'preto'), { id: 'preto', auto: false });
+  assert.deepEqual(effectiveFeatured(['preto', 'bege'], null), { id: 'bege', auto: true });
+  assert.deepEqual(effectiveFeatured(['preto', 'bege'], 'azul'), { id: 'bege', auto: true }, 'cor apagada: automático');
+  assert.equal(effectiveFeatured([], null), null);
 });

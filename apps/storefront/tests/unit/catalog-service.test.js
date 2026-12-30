@@ -135,3 +135,15 @@ test('internet lenta: strict devolve null na falha e a loja tenta de novo com ma
   const never = await loadCatalogWithRetry({ supabaseUrl: 'http://127.0.0.1:54321', publishableKey: 'pk', baseProducts: [...PRODUCTS], fetchImpl: boom, wait: async () => {} });
   assert.equal(never, null, 'depois de todas as tentativas: null (nunca as peças de exemplo)');
 });
+
+test('cor principal do painel vira a primeira (a loja abre nela)', () => {
+  const two = () => {
+    const p = payload();
+    p.variants.unshift({ sku: 'CT-B-M', colorId: 'bege', colorName: 'Bege', swatch: '#d8c3a5', size: 'M', priceCents: 19900, compareAtPriceCents: null, availability: 'in_stock', mediaSetId: 'camisa-teste-bege' });
+    p.mediaSets['camisa-teste-bege'] = [{ id: 'i2', role: 'exposicao', alt: 'Camisa bege', path: dir, derivatives: derivs, width: 1500, height: 2000, order: 1 }];
+    return p;
+  };
+  assert.equal(mapRemoteProduct(two(), base, BASE).colors[0].id, 'bege', 'sem escolha: como veio');
+  assert.deepEqual(mapRemoteProduct({ ...two(), featuredColorId: 'preto' }, base, BASE).colors.map((c) => c.id), ['preto', 'bege']);
+  assert.equal(mapRemoteProduct({ ...two(), featuredColorId: 'azul' }, base, BASE).colors[0].id, 'bege', 'cor inexistente é ignorada');
+});
