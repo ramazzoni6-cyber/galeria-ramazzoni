@@ -6,6 +6,8 @@ import {
 import { formatCentsToBRL } from '../utils/Formatters.js';
 import { BANNERS } from '../data/BannerService.js';
 import { createBannerCarousel } from './BannerCarousel.js';
+import { FOOTER } from '../data/SiteFooter.js';
+import { renderSiteFooter } from './SiteFooter.js';
 
 export class FallbackCatalog {
   constructor({
@@ -163,6 +165,8 @@ export class FallbackCatalog {
       about.append(privacy);
       wrapper.append(about);
     }
+    const footer = renderSiteFooter(FOOTER);
+    if (footer) wrapper.append(footer);
     this.container.appendChild(wrapper);
     this.banners?.startAutoplay?.();
   }

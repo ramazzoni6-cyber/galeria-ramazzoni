@@ -5,6 +5,7 @@ import { auditView, stationsView, usersView } from './operations.js';
 import { customersView, ordersView, reportsView } from './orders.js';
 import { paymentsView } from './payments.js';
 import { bannersView } from './banners.js';
+import { footerView } from './footer.js';
 import { promotionsView } from './promotions.js';
 import { accountView } from './account.js';
 import { productsView } from './products.js';
@@ -36,7 +37,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   let current = 'Início';
   const groups = () => [
     ['', [['Início', home]]],
-    ['Catálogo', [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Banners', banners]] : [])]],
+    ['Catálogo', [['Produtos', list], ['Estações', stations], ...(isAdmin ? [['Banners', banners], ['Rodapé', footer]] : [])]],
     ...(isAdmin ? [
       ['Vendas', [['Pedidos', orders], ['Clientes', customers], ['Relatórios', reports], ['Promoções', promotions], ['Envio', shipping], ['Pagamento', payments]]],
       ['Sistema', [['Usuários', users], ['Auditoria', audit]]],
@@ -82,6 +83,7 @@ export function showCatalog({ role, onLogout, onSessionLost }) {
   }
   function payments() { section('Pagamento', paymentsView, payments); }
   function banners() { section('Banners', bannersView, banners); }
+  function footer() { section('Rodapé da loja', footerView, footer, 'Rodapé'); }
   function shipping() { section('Envio', shippingView, shipping); }
   function promotions() { section('Promoções', promotionsView, promotions); }
   function customers() { section('Clientes', customersView, customers); }

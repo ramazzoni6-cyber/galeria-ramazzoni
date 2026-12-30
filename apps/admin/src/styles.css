@@ -356,3 +356,8 @@ body:has(.panel.shell) { display: block; padding: 0; background: var(--paper); f
 .account .secret { display: inline-block; padding: .25rem .5rem; border: 1px solid var(--line); overflow-wrap: anywhere; user-select: all; }
 .account .success { color: #1f5c35; font-weight: 600; }
 .account .success:empty { display: none; }
+
+/* Rodapé da loja: selos */
+.footer-seals { display: grid; gap: .5rem; margin-bottom: .75rem; }
+.footer-seal { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: .5rem; align-items: center; }
+@media (max-width: 640px) { .footer-seal { grid-template-columns: 1fr; } }

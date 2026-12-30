@@ -11,6 +11,7 @@ import {
 import { loadCatalogWithRetry } from './data/CatalogService.js';
 import { BootStatus } from './ui/BootStatus.js';
 import { BANNERS, loadBanners } from './data/BannerService.js';
+import { FOOTER, loadFooter } from './data/SiteFooter.js';
 import { applyFlashSales, loadFlashSales } from './data/FlashSales.js';
 import { searchWithProduct, slugFromSearch } from './data/ProductLink.js';
 import { BagStore } from './state/BagStore.js';
@@ -872,10 +873,11 @@ async function bootstrap() {
     // de novo; se não der, aviso com "Tentar de novo" (nunca as peças de exemplo no lugar).
     const boot = new BootStatus();
     const baseProducts = [...PRODUCTS];
-    const [remote, banners, sales] = await Promise.all([
+    const [remote, banners, sales, footer] = await Promise.all([
       loadCatalogWithRetry({ supabaseUrl, publishableKey, baseProducts, onRetry: (n) => boot.slow(n) }),
       loadBanners({ supabaseUrl, publishableKey, timeoutMs: 6000 }),
       loadFlashSales({ supabaseUrl, publishableKey, timeoutMs: 6000 }),
+      loadFooter({ supabaseUrl, publishableKey, timeoutMs: 6000 }),
     ]);
     if (!remote) {
       boot.failed(() => { boot.done(); bootstrap(); });
@@ -885,6 +887,7 @@ async function bootstrap() {
     applyRemoteProducts(remote);
     try { applyFlashSales(PRODUCTS, sales); } catch { /* oferta nunca derruba a loja */ }
     BANNERS.push(...banners);
+    Object.assign(FOOTER, footer);
   }
   const removed = removeRetiredSamples();
   for (let i = 0; i < removed; i += 1) document.querySelector('#scroll-track .scroll-segment:last-child')?.remove();

@@ -20,6 +20,7 @@ import { registerPublicationRoutes } from './publication.js';
 import { registerMediaRoutes } from './media.js';
 import { registerBannerRoutes } from './banners.js';
 import { registerPromotionRoutes } from './promotions.js';
+import { registerSiteRoutes } from './site.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const EMAIL_MAX = 254;
@@ -559,6 +560,7 @@ export function createApp({ config, gotrue, log, now = Date.now, sessions, limit
   registerMediaRoutes({ route, gotrue, ok, log, rl, config });
   registerBannerRoutes({ route, gotrue, ok, log, rl, config });
   registerPromotionRoutes({ route, gotrue, ok });
+  registerSiteRoutes({ route, gotrue, ok });
   registerPublicationRoutes({ route, gotrue, ok, log, rl, config });
   registerOperationsRoutes({ route, gotrue, ok, log });
   registerOrderRoutes({ route, gotrue, ok, log, labelAvailable: Boolean(config.meusCorreios) });
